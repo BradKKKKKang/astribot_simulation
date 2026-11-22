@@ -1,0 +1,23 @@
+ref: astribot_lab.json
+overrides:
+  simulation:
+    ambient_light_intensity: 0.45
+    ground:
+      enabled: true
+      color: [0, 0, 0]
+    light:
+      enabled: false
+    background:
+      usd_path: config/scenes/backgrounds/black_enclosure.usda
+      position: [0, 0, 0]
+      quaternion_wxyz: [1, 0, 0, 0]
+  objects:
+    table:
+      label: White table
+      roles: [support]
+      asset:
+        id: white_table
+      scale: [0.8857142857142858, 0.8857142857142858, 1]
+      placement:
+        frame: world
+        grounding: geometry_min

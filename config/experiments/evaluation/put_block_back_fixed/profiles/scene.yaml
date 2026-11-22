@@ -1,0 +1,53 @@
+ref: ../../../../scenes/fixed_eval_table.yaml
+overrides:
+  name: put_block_back_fixed
+  objects:
+    blue_left:
+      asset:
+        id: blue_bone_dish
+      roles: [container]
+      scale: [0.15, 0.15, 0.15]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    blue_middle:
+      asset:
+        id: blue_bone_dish
+      roles: [container]
+      scale: [0.15, 0.15, 0.15]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    blue_right:
+      asset:
+        id: blue_bone_dish
+      roles: [container]
+      scale: [0.15, 0.15, 0.15]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    green:
+      asset:
+        id: green_bone_dish
+      roles: [container]
+      scale: [0.148, 0.148, 0.148]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    block:
+      asset:
+        id: blue_cylinder
+      roles: [handled_object]
+      scale: [0.052, 0.052, 0.052]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    table:
+      placement:
+        xy: [0.71576, 0.06837]
+        quaternion_wxyz: [0.6995614, 0.0, 0.0, 0.714572493]

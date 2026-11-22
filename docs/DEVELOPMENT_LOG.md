@@ -2,6 +2,12 @@
 
 本日志供agent记录工作内容。最新改动放在文档最前面。
 
+## 2026-11-23 Fixed layouts for cap pen, swap food v2 and put block back
+
+The two Real Eval recording series yielded 21 pen layouts, 24 food layouts and 21 block layouts. Each experiment resolves a single fixed reset. The per-task annotations identify the source episode and store the image landmarks used for the table and props. The tabletop footprint and initial robot posture were estimated from the recordings. Eight new asset profiles build movable physics layers around the existing catalog geometry.
+
+All 66 configurations passed managed evaluation configuration validation. The three focused CPU regression cases passed. In Isaac Lab with PhysX and ROS 2 loopback, every reset reproduced the configured object centers and produced head and both wrist RGB images before the first physics step. While holding the initial joint targets for 35 steps at 0.01 s, the largest observed object center displacement was 2.7 mm for cap pen, 3.3 mm for swap food and 2.6 mm for put block back. Policy success and real hardware execution were outside this placement check. [Configuration and source mapping](EVAL_SCENE_SUPPORT.md#fixed-layouts-from-real-eval)
+
 ## 2026-11-16：排查 T-shirt 闭合间隙并补充逐粒子夹持诊断
 
 - **已有运行证据**：离线读取加厚后的 `fold_tshirt_fix/run-4e95fd1f513e548ac3760256/episode-000001`，分析 step 0–5943（59.43 s）的实际指尖位姿、关节目标／反馈与 PhysX cooked convex hull。沿闭合轴的名义间隙为 90%→11.79 mm、95%→6.31 mm、98%→3.03 mm、100%→0.85 mm。step 612 左手反馈 98.77%，投影间隙约 2.18 mm；step 4095 右手反馈 100.01%，投影间隙约 0.84 mm。数据不支持“夹爪始终关不拢”为唯一原因。

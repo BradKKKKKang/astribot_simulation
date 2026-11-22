@@ -1,0 +1,30 @@
+{
+  "name": "pink_plate",
+  "source": {
+    "path": "/home/zihengkang/assets/pink_plate.glb",
+    "sha256": "df14eb148ea93b32c7267687ed292390ed64c59902da4b4b6bf3fbdf4211707b"
+  },
+  "source_transform": {
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "sdf",
+    "mass": 0.15,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

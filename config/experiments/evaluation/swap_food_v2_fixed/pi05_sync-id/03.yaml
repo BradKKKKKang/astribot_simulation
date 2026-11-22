@@ -1,0 +1,40 @@
+schema_version: 4
+kind: evaluation
+name: swap_food_v2_fixed_pi05_sync_id_03
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+scene:
+  ref: ../profiles/scene.yaml
+  overrides:
+    objects:
+      plate:
+        placement:
+          xy: [0.026, 0.0827]
+      burger:
+        placement:
+          xy: [0.0361, 0.0899]
+          clearance: 0.0048
+      donut:
+        placement:
+          xy: [-0.2865, 0.1449]
+task:
+  ref: ../profiles/task.yaml
+  overrides:
+    initial_pose:
+      joint_targets_rad:
+        astribot_head: [0.0026938, 0.7790574]
+robot_placement:
+  frame: world
+  xy: [0, 0]
+  yaw: 0
+  grounding: geometry_min
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6500
+    seed: 0
+output:
+  root: outputs/evaluation/swap_food_v2_fixed/pi05_sync-id/03

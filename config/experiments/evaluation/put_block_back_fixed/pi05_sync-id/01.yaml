@@ -1,0 +1,50 @@
+schema_version: 4
+kind: evaluation
+name: put_block_back_fixed_pi05_sync_id_01
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+scene:
+  ref: ../profiles/scene.yaml
+  overrides:
+    objects:
+      blue_left:
+        placement:
+          xy: [0.2434, 0.0768]
+          quaternion_wxyz: [0.999714738, 0.0, 0.0, 0.023883953]
+      blue_middle:
+        placement:
+          xy: [-0.0713, 0.1086]
+          quaternion_wxyz: [0.999974031, 0.0, 0.0, 0.007206784]
+      blue_right:
+        placement:
+          xy: [-0.2629, 0.1283]
+          quaternion_wxyz: [0.999969211, 0.0, 0.0, 0.007847057]
+      green:
+        placement:
+          xy: [0.0043, -0.0675]
+          quaternion_wxyz: [0.999980524, 0.0, 0.0, 0.006241144]
+      block:
+        placement:
+          xy: [0.2431, 0.0809]
+          clearance: 0.005
+task:
+  ref: ../profiles/task.yaml
+  overrides:
+    initial_pose:
+      joint_targets_rad:
+        astribot_head: [0.0318868, 0.8073827]
+robot_placement:
+  frame: world
+  xy: [0, 0]
+  yaw: 0
+  grounding: geometry_min
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6500
+    seed: 0
+output:
+  root: outputs/evaluation/put_block_back_fixed/pi05_sync-id/01

@@ -1,0 +1,30 @@
+{
+  "name": "bigai",
+  "source": {
+    "path": "/home/zihengkang/assets/bigai.glb",
+    "sha256": "d7fe1c98dd8c2b251abdd977372de04c24ccb0923332c43cad914e4aaa15f3b4"
+  },
+  "source_transform": {
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "sdf",
+    "mass": 0.003,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

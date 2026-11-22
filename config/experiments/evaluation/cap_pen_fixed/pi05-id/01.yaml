@@ -1,0 +1,38 @@
+schema_version: 4
+kind: evaluation
+name: cap_pen_fixed_pi05_id_01
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+scene:
+  ref: ../profiles/scene.yaml
+  overrides:
+    objects:
+      pen:
+        placement:
+          xy: [-0.1187, 0.0337]
+          quaternion_wxyz: [0.429231016, 0.0, 0.0, 0.903194738]
+      cap:
+        placement:
+          xy: [0.3363, 0.1751]
+          quaternion_wxyz: [0.899641114, 0.0, 0.0, -0.436630125]
+task:
+  ref: ../profiles/task.yaml
+  overrides:
+    initial_pose:
+      joint_targets_rad:
+        astribot_head: [0.0064643, 0.7819295]
+robot_placement:
+  frame: world
+  xy: [0, 0]
+  yaw: 0
+  grounding: geometry_min
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6500
+    seed: 0
+output:
+  root: outputs/evaluation/cap_pen_fixed/pi05-id/01

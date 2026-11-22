@@ -1,0 +1,422 @@
+[
+  {
+    "config": "pi05-id/00.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_0.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "80a1812c07e1ec7cacbbdc9ad491ecc5779e4fe7e7c54e48d44ff5f6af77a70c",
+    "table_corners_px": [
+      [135.2, 89.7],
+      [1091.1, 92.8],
+      [1264.2, 579.3],
+      [-64.4, 559.5]
+    ],
+    "blue_left_bbox_xywh_px": [214, 268, 154, 126],
+    "blue_middle_bbox_xywh_px": [530, 294, 142, 129],
+    "blue_right_bbox_xywh_px": [887, 309, 157, 133],
+    "green_bbox_xywh_px": [512, 128, 124, 106],
+    "block_bbox_xywh_px": [260, 298, 53, 53],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 11.1
+  },
+  {
+    "config": "pi05-id/01.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_1.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "60f2a46dfdc7d176d57ec309fa32874c73c368f7fb64c659fac92e7cded8f2fc",
+    "table_corners_px": [
+      [135.6, 88.6],
+      [1092.0, 92.7],
+      [1264.7, 580.0],
+      [-63.3, 556.6]
+    ],
+    "blue_left_bbox_xywh_px": [288, 263, 145, 126],
+    "blue_middle_bbox_xywh_px": [602, 288, 140, 128],
+    "blue_right_bbox_xywh_px": [786, 302, 154, 132],
+    "green_bbox_xywh_px": [544, 154, 128, 110],
+    "block_bbox_xywh_px": [334, 292, 47, 53],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 11.1
+  },
+  {
+    "config": "pi05-id/02.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_2.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "445b940d3be6828517e6888178a58e74cf6d3bfb7415a2a9311820b3c1f08ab1",
+    "table_corners_px": [
+      [138.1, 89.3],
+      [1094.3, 94.0],
+      [1266.6, 582.7],
+      [-61.5, 557.9]
+    ],
+    "blue_left_bbox_xywh_px": [262, 297, 152, 132],
+    "blue_middle_bbox_xywh_px": [486, 298, 144, 130],
+    "blue_right_bbox_xywh_px": [756, 252, 141, 121],
+    "green_bbox_xywh_px": [512, 166, 128, 110],
+    "block_bbox_xywh_px": [315, 329, 51, 53],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 11.0
+  },
+  {
+    "config": "pi05-id/03.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_3.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "b7764a434a90062da0bf4dda333f908170ae66d541d6e502bd4c2323bac0d81c",
+    "table_corners_px": [
+      [140.1, 100.8],
+      [1088.9, 104.7],
+      [1265.1, 589.7],
+      [-62.1, 567.0]
+    ],
+    "blue_left_bbox_xywh_px": [314, 274, 146, 124],
+    "blue_middle_bbox_xywh_px": [480, 330, 144, 134],
+    "blue_right_bbox_xywh_px": [834, 336, 158, 154],
+    "green_bbox_xywh_px": [582, 196, 126, 114],
+    "block_bbox_xywh_px": [357, 301, 46, 53],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 11.1
+  },
+  {
+    "config": "pi05-id/04.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_4.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "c1e6bda43d70d49c83660ebe38443fe2c55ce4bc23715548c7839427d1fecee0",
+    "table_corners_px": [
+      [130.2, 86.5],
+      [1089.1, 88.4],
+      [1261.5, 574.7],
+      [-66.3, 558.3]
+    ],
+    "blue_left_bbox_xywh_px": [242, 318, 156, 165],
+    "blue_middle_bbox_xywh_px": [626, 322, 146, 135],
+    "blue_right_bbox_xywh_px": [882, 316, 164, 138],
+    "green_bbox_xywh_px": [520, 160, 126, 110],
+    "block_bbox_xywh_px": [680, 359, 33, 51],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 11.6
+  },
+  {
+    "config": "pi05-id/05.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_5.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "28f31e1f828d8c176874a6c1935f7fc2323828845bb6445f412bd1e04cc689e7",
+    "table_corners_px": [
+      [134.9, 88.9],
+      [1091.4, 92.6],
+      [1263.5, 579.3],
+      [-63.4, 557.3]
+    ],
+    "blue_left_bbox_xywh_px": [239, 320, 155, 170],
+    "blue_middle_bbox_xywh_px": [624, 310, 144, 131],
+    "blue_right_bbox_xywh_px": [885, 297, 153, 132],
+    "green_bbox_xywh_px": [522, 152, 127, 110],
+    "block_bbox_xywh_px": [682, 339, 34, 52],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 11.4
+  },
+  {
+    "config": "pi05-id/06.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_6.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "3c7823b30320b96f949201b2a4f1bdfd4cda410f378105aed407ba3285cdb141",
+    "table_corners_px": [
+      [136.6, 101.1],
+      [1089.2, 104.5],
+      [1265.1, 592.0],
+      [-65.3, 570.7]
+    ],
+    "blue_left_bbox_xywh_px": [306, 308, 150, 130],
+    "blue_middle_bbox_xywh_px": [584, 316, 142, 130],
+    "blue_right_bbox_xywh_px": [770, 288, 148, 127],
+    "green_bbox_xywh_px": [466, 165, 126, 108],
+    "block_bbox_xywh_px": [639, 347, 30, 52],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 11.0
+  },
+  {
+    "config": "pi05-id/07.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_7.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "7e01dbcf500fcf452da2f82ee860ddaf4619710a8a231ee09aaa4fd1a5b7289e",
+    "table_corners_px": [
+      [136.4, 101.3],
+      [1086.4, 103.5],
+      [1263.7, 589.0],
+      [-65.9, 569.8]
+    ],
+    "blue_left_bbox_xywh_px": [196, 298, 158, 128],
+    "blue_middle_bbox_xywh_px": [464, 347, 148, 135],
+    "blue_right_bbox_xywh_px": [800, 286, 150, 128],
+    "green_bbox_xywh_px": [626, 176, 126, 110],
+    "block_bbox_xywh_px": [519, 380, 36, 52],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 10.7
+  },
+  {
+    "config": "pi05-id/08.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_8.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "1bc47b1a1c1aec1eeb0c53c6bec0ca78811448ee7fd5f09a5189d6f3a5820db0",
+    "table_corners_px": [
+      [131.0, 88.8],
+      [1088.3, 89.6],
+      [1262.0, 576.1],
+      [-68.4, 560.9]
+    ],
+    "blue_left_bbox_xywh_px": [312, 316, 152, 133],
+    "blue_middle_bbox_xywh_px": [580, 318, 146, 135],
+    "blue_right_bbox_xywh_px": [861, 255, 147, 125],
+    "green_bbox_xywh_px": [500, 180, 128, 113],
+    "block_bbox_xywh_px": [638, 349, 30, 53],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 10.7
+  },
+  {
+    "config": "pi05-id/09.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_9.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "aee5f045e2a9cd593b418e534c892a56c4259e6b03e2c9daf625632383b6ca84",
+    "table_corners_px": [
+      [127.0, 94.7],
+      [1082.5, 92.2],
+      [1258.4, 576.1],
+      [-69.7, 565.2]
+    ],
+    "blue_left_bbox_xywh_px": [327, 302, 149, 132],
+    "blue_middle_bbox_xywh_px": [586, 322, 144, 136],
+    "blue_right_bbox_xywh_px": [806, 326, 157, 164],
+    "green_bbox_xywh_px": [532, 178, 128, 112],
+    "block_bbox_xywh_px": [866, 362, 47, 52],
+    "start_dish": "blue_right",
+    "table_corner_rms_px": 11.4
+  },
+  {
+    "config": "pi05-id/10.yaml",
+    "source": "real_eval-put_block_back-pi05-id_episode_abs_10.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "4f4178a1eb7bbe26ceb9c92e4b3606cb960e8ed49e2cae96054bba2df7e0073d",
+    "table_corners_px": [
+      [135.8, 100.2],
+      [1086.5, 102.3],
+      [1262.5, 587.0],
+      [-64.8, 567.9]
+    ],
+    "blue_left_bbox_xywh_px": [182, 314, 156, 132],
+    "blue_middle_bbox_xywh_px": [538, 352, 149, 136],
+    "blue_right_bbox_xywh_px": [776, 314, 152, 132],
+    "green_bbox_xywh_px": [486, 188, 128, 113],
+    "block_bbox_xywh_px": [833, 344, 43, 52],
+    "start_dish": "blue_right",
+    "table_corner_rms_px": 11.2
+  },
+  {
+    "config": "pi05_sync-id/00.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_0.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "7e5cc9f10da84e40afa279343f603528d7d09f9112d7b333cfcf8c27f57594b1",
+    "table_corners_px": [
+      [139.4, 89.5],
+      [1094.6, 95.2],
+      [1267.8, 584.3],
+      [-61.7, 556.2]
+    ],
+    "blue_left_bbox_xywh_px": [216, 277, 153, 127],
+    "blue_middle_bbox_xywh_px": [530, 298, 144, 132],
+    "blue_right_bbox_xywh_px": [888, 314, 158, 132],
+    "green_bbox_xywh_px": [520, 140, 124, 106],
+    "block_bbox_xywh_px": [265, 308, 53, 53],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 10.5
+  },
+  {
+    "config": "pi05_sync-id/01.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_1.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "7893622c302d58686a77e9f531bf4c16cc5be8031267b04d29a63d63ef1c00d6",
+    "table_corners_px": [
+      [141.6, 94.2],
+      [1094.1, 101.4],
+      [1267.0, 587.5],
+      [-60.4, 561.0]
+    ],
+    "blue_left_bbox_xywh_px": [294, 284, 152, 127],
+    "blue_middle_bbox_xywh_px": [600, 314, 142, 130],
+    "blue_right_bbox_xywh_px": [784, 332, 154, 134],
+    "green_bbox_xywh_px": [540, 180, 128, 110],
+    "block_bbox_xywh_px": [343, 316, 47, 52],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 11.3
+  },
+  {
+    "config": "pi05_sync-id/02.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_2.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "5e1f9edd70fa5d273f3b035d60c929f9c9c802e9a50a7c9d8d53b2f00640d723",
+    "table_corners_px": [
+      [139.9, 94.2],
+      [1093.4, 100.3],
+      [1267.2, 588.0],
+      [-61.2, 562.6]
+    ],
+    "blue_left_bbox_xywh_px": [262, 324, 156, 166],
+    "blue_middle_bbox_xywh_px": [484, 322, 144, 133],
+    "blue_right_bbox_xywh_px": [752, 276, 146, 126],
+    "green_bbox_xywh_px": [520, 188, 128, 114],
+    "block_bbox_xywh_px": [316, 361, 50, 52],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 11.2
+  },
+  {
+    "config": "pi05_sync-id/03.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_3.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "ee9846ed0f895f06794fbb90f6675da8f1b5832153bbc00fe40e1b831e0ae595",
+    "table_corners_px": [
+      [142.6, 93.1],
+      [1095.6, 100.4],
+      [1268.6, 588.8],
+      [-59.0, 559.7]
+    ],
+    "blue_left_bbox_xywh_px": [312, 266, 145, 126],
+    "blue_middle_bbox_xywh_px": [476, 326, 146, 135],
+    "blue_right_bbox_xywh_px": [834, 334, 156, 156],
+    "green_bbox_xywh_px": [582, 202, 130, 114],
+    "block_bbox_xywh_px": [352, 292, 46, 54],
+    "start_dish": "blue_left",
+    "table_corner_rms_px": 11.0
+  },
+  {
+    "config": "pi05_sync-id/04.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_4.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "414a35abc875af85c6d39a9e08a4cd789cc246ffc2461378a13eadba6baa0cd8",
+    "table_corners_px": [
+      [129.5, 86.8],
+      [1088.8, 87.4],
+      [1260.9, 573.7],
+      [-66.9, 559.4]
+    ],
+    "blue_left_bbox_xywh_px": [230, 326, 156, 163],
+    "blue_middle_bbox_xywh_px": [622, 318, 146, 133],
+    "blue_right_bbox_xywh_px": [890, 316, 160, 134],
+    "green_bbox_xywh_px": [508, 164, 128, 111],
+    "block_bbox_xywh_px": [680, 352, 33, 51],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 11.5
+  },
+  {
+    "config": "pi05_sync-id/05.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_5.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "bb53bb1a2cf0df0a535c65175285ecc732a28ef449b12c44dee4dd082671392c",
+    "table_corners_px": [
+      [134.6, 98.5],
+      [1085.8, 100.1],
+      [1261.8, 584.3],
+      [-66.8, 568.7]
+    ],
+    "blue_left_bbox_xywh_px": [304, 303, 148, 130],
+    "blue_middle_bbox_xywh_px": [594, 316, 144, 132],
+    "blue_right_bbox_xywh_px": [776, 287, 148, 126],
+    "green_bbox_xywh_px": [468, 163, 126, 108],
+    "block_bbox_xywh_px": [650, 343, 30, 52],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 11.1
+  },
+  {
+    "config": "pi05_sync-id/06.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_6.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "e7917ed1d1dc07fa392d53da126adcea72a27423118bdb280a36028082a92f1e",
+    "table_corners_px": [
+      [135.2, 99.7],
+      [1086.4, 100.4],
+      [1262.8, 585.9],
+      [-64.8, 567.0]
+    ],
+    "blue_left_bbox_xywh_px": [204, 292, 152, 131],
+    "blue_middle_bbox_xywh_px": [476, 341, 146, 135],
+    "blue_right_bbox_xywh_px": [796, 292, 148, 127],
+    "green_bbox_xywh_px": [620, 172, 129, 112],
+    "block_bbox_xywh_px": [528, 376, 35, 51],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 11.0
+  },
+  {
+    "config": "pi05_sync-id/07.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_7.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "0bf41b8c7261de59682506aa29de23de88f7163f555575b8a1f270ce0d7c18ed",
+    "table_corners_px": [
+      [134.8, 89.7],
+      [1091.5, 93.8],
+      [1264.8, 581.0],
+      [-64.6, 559.8]
+    ],
+    "blue_left_bbox_xywh_px": [314, 314, 150, 133],
+    "blue_middle_bbox_xywh_px": [576, 318, 144, 135],
+    "blue_right_bbox_xywh_px": [856, 246, 150, 124],
+    "green_bbox_xywh_px": [495, 175, 127, 111],
+    "block_bbox_xywh_px": [634, 355, 30, 52],
+    "start_dish": "blue_middle",
+    "table_corner_rms_px": 11.1
+  },
+  {
+    "config": "pi05_sync-id/08.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_8.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "dd2e9387a8bb5d2634e606ab834dca85bfbf72cf9188108e26bb281453e56dc5",
+    "table_corners_px": [
+      [135.7, 100.5],
+      [1085.2, 102.3],
+      [1261.4, 585.5],
+      [-66.6, 569.5]
+    ],
+    "blue_left_bbox_xywh_px": [320, 309, 150, 131],
+    "blue_middle_bbox_xywh_px": [584, 322, 146, 132],
+    "blue_right_bbox_xywh_px": [802, 326, 156, 134],
+    "green_bbox_xywh_px": [532, 184, 126, 111],
+    "block_bbox_xywh_px": [866, 360, 47, 52],
+    "start_dish": "blue_right",
+    "table_corner_rms_px": 11.0
+  },
+  {
+    "config": "pi05_sync-id/09.yaml",
+    "source": "real_eval-put_block_back-pi05_sync-id_episode_abs_9.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "465dcbe91f0046354c05948c6c7261e8aa4856b1fcf6e48de7e04fc2239932ed",
+    "table_corners_px": [
+      [133.9, 91.4],
+      [1090.2, 93.4],
+      [1263.8, 579.7],
+      [-65.5, 561.1]
+    ],
+    "blue_left_bbox_xywh_px": [176, 286, 158, 130],
+    "blue_middle_bbox_xywh_px": [547, 322, 143, 136],
+    "blue_right_bbox_xywh_px": [794, 296, 150, 129],
+    "green_bbox_xywh_px": [484, 162, 128, 110],
+    "block_bbox_xywh_px": [852, 324, 45, 53],
+    "start_dish": "blue_right",
+    "table_corner_rms_px": 11.0
+  }
+]

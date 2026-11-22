@@ -1,0 +1,30 @@
+{
+  "name": "hamburger",
+  "source": {
+    "path": "/home/zihengkang/assets/hamburger.glb",
+    "sha256": "ff5beef84496667034925763dc41e2449aa13341843410546e5ed82b1d61f01a"
+  },
+  "source_transform": {
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "convex_hull",
+    "mass": 0.075,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

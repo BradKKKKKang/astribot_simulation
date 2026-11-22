@@ -1,0 +1,5 @@
+ref: astribot_s1.json
+overrides:
+  simulation_overrides:
+    # Publish the reset articulation transforms to USD before the first head/wrist RGB snapshot.
+    use_fabric: false

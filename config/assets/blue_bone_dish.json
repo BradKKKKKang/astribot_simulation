@@ -1,0 +1,30 @@
+{
+  "name": "blue_bone_dish",
+  "source": {
+    "path": "/home/zihengkang/assets/blue_bone_dish.glb",
+    "sha256": "3fd1a5d790a5d6342a36816339c8761e4fa360c282f27f8b14733d52311c31e9"
+  },
+  "source_transform": {
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "sdf",
+    "mass": 0.085,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

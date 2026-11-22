@@ -1,0 +1,35 @@
+ref: ../../../../scenes/fixed_eval_table.yaml
+overrides:
+  name: swap_food_v2_fixed
+  objects:
+    plate:
+      asset:
+        id: pink_plate
+      roles: [container]
+      scale: [0.201, 0.201, 0.201]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    burger:
+      asset:
+        id: hamburger
+      roles: [handled_object]
+      scale: [0.108, 0.108, 0.108]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    donut:
+      asset:
+        id: donut
+      roles: [handled_object]
+      scale: [0.124, 0.124, 0.124]
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    table:
+      placement:
+        xy: [0.63598, 0.02679]
+        quaternion_wxyz: [0.708024521, 0.0, 0.0, 0.706187849]
