@@ -185,4 +185,4 @@ Hit the block starts with two independently placed white covers and a green bloc
 
 For cap pen, the local −X axis points toward the writing tip. Episode 0 uses a later registered head frame. Episodes 4 and 7 use the visible shaft and estimated 12.7 cm pen length to infer the occluded rear plug. For swap food, both food centers are independent, including offsets from the plate center. Food yaw uses the model default. For put block back, each dish has its own location and heading and the cylinder starts upright in its recorded blue dish.
 
-Each YAML experiment uses fixed reset poses, one episode, a 6,500-step budget and USD transform updates for the first paused RGB observation. Its task has empty success predicates. These sets support placement and observation checks. Automated success scoring requires task criteria.
+Each YAML experiment uses fixed reset poses and runs one managed episode for up to 3,000 steps (30 seconds of simulation time). USD transform updates supply the first paused RGB observation. Its task has empty success predicates. These sets support placement and observation checks. Automated success scoring requires task criteria.

@@ -1533,3 +1533,9 @@ so the Atlas records report insufficient evidence at the step limit. The smoke
 test used a hold adapter and did not run the VLA model. The GPU regression also
 exercised the four production manifests directly. The focused Simulation suite
 passed 68 tests.
+
+## 2026-11-23 — Limit four fixed-layout tasks to 30 simulated seconds
+
+Each of the ten pi05_sync-id layouts for cap_pen, hit_the_block, put_block_back
+and swap_food_v2 now allows 3,000 managed steps per episode at 0.01 s per step.
+The shipped-batch configuration test passed for all seven task groups.

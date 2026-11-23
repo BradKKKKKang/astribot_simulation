@@ -37,7 +37,7 @@ runtime:
     frame_skip: 1
   evaluation:
     episodes: 1
-    max_steps: 6500
+    max_steps: 3000
     seed: 0
 output:
   root: outputs/evaluation/put_block_back_fixed/pi05_sync-id/08

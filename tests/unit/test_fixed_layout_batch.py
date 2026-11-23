@@ -17,8 +17,8 @@ CONFIGS = Path(__file__).resolve().parents[2] / 'config/experiments/evaluation'
 
 @pytest.mark.parametrize('directory,steps', [
     ('penholder_fixed', 2000), ('item_classification_fixed', 6500), ('press_button_fixed', 6500),
-    ('cap_pen_fixed/pi05_sync-id', 6500), ('hit_the_block_fixed/pi05_sync-id', 6500),
-    ('put_block_back_fixed/pi05_sync-id', 6500), ('swap_food_v2_fixed/pi05_sync-id', 6500),
+    ('cap_pen_fixed/pi05_sync-id', 3000), ('hit_the_block_fixed/pi05_sync-id', 3000),
+    ('put_block_back_fixed/pi05_sync-id', 3000), ('swap_food_v2_fixed/pi05_sync-id', 3000),
 ])
 def test_shipped_batches_pin_ten_ordered_single_layouts(directory, steps):
     folder = CONFIGS / directory

@@ -25,7 +25,7 @@ runtime:
     frame_skip: 1
   evaluation:
     episodes: 1
-    max_steps: 6500
+    max_steps: 3000
     seed: 0
 output:
   root: outputs/evaluation/cap_pen_fixed/pi05_sync-id/01
