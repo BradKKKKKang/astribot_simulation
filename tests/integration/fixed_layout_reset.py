@@ -13,13 +13,15 @@ from src.simulation_config.scene_profile import build_experiment_simulation_conf
 
 
 def main():
+    experiments = ROOT / 'config/experiments/evaluation'
+    batches = {path.relative_to(experiments).parts[0].removesuffix('_fixed'): path
+               for path in experiments.glob('*_fixed/**/batch.json')}
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('group', choices=('penholder', 'press_button', 'item_classification'))
+    parser.add_argument('group', choices=sorted(batches))
     group = parser.parse_args().group
     if os.environ.get('ROS_LOCALHOST_ONLY') != '1' or not os.environ.get('ROS_DOMAIN_ID'):
         parser.error('use an isolated localhost ROS domain')
-    path = ROOT / 'config/experiments/evaluation' / (group + '_fixed') / 'batch.json'
-    batch = resolve_experiment(path)
+    batch = resolve_experiment(batches[group])
     cfg = build_experiment_simulation_config(batch)
     validate_managed_config(batch, cfg)
     cfg['mode'] = 'rgb_array'

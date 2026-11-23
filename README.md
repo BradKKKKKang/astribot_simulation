@@ -578,10 +578,12 @@ not establish contact force or grasp success. `inside_hull_particles` counts
 particles more than 0.1 mm inside a hull. Missing evidence is marked unavailable.
 Older traces cannot reconstruct these counts from whole-garment bounds.
 
-To run fixed layouts 01–10 with one Isaac process, select
-`simulation/penholder_fixed_batch`, `simulation/item_classification_fixed_batch` or
-`simulation/press_button_fixed_batch` in Atlas. Choose **Start Simulation** and
-then **Start Eval** once. Atlas advances the episodes and Simulation restores
+To run all ten fixed layouts with one Isaac process, select
+`simulation/<task>_fixed_batch` in Atlas. The `penholder`, `item_classification`
+and `press_button` batches use layouts 01–10. The `cap_pen`, `hit_the_block`,
+`put_block_back` and `swap_food_v2` batches use `pi05_sync-id/00.yaml` through
+`09.yaml`. Choose **Start Simulation** and then **Start Eval** once.
+Atlas advances the episodes and Simulation restores
 the selected layout at step zero. Each layout keeps its own report directory.
 The group summary is under `outputs/evaluation/<task>_fixed/batch/run-*/summary.json`.
 

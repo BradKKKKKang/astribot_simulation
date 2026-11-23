@@ -1489,3 +1489,23 @@ partial geometry coverage.
 The focused and configuration CPU regression passed 142 tests with two optional
 USD tests skipped where `pxr` was unavailable. Commands are in the
 [test guide](../tests/README.md).
+
+## 2026-11-23 — Four recorded-layout batches for Atlas
+
+Cap pen, hit the block, put block back and swap food v2 each have a
+`pi05_sync-id/batch.json` alongside their ten recorded layouts. Each batch
+references `00.yaml` through `09.yaml` in order. Its members supply the
+task instruction, initial joints, object placements, seed 0 and the 6,500-step
+budget. Per-layout reports use the original member directories. The group
+summary goes to `outputs/evaluation/<task>_fixed/batch`.
+
+All four production configs passed Atlas Console discovery and its launch
+fingerprint check. In an isolated ROS2 domain, Atlas completed ten consecutive
+resets and hold steps in one Isaac GPU process per task using temporary one-step
+budgets. All 40 Atlas records matched the Simulation reports, and all 120
+step-zero JPEGs decoded. Joint positions, velocities and movable object poses
+matched the configured resets. The four tasks have empty success predicates,
+so the Atlas records report insufficient evidence at the step limit. The smoke
+test used a hold adapter and did not run the VLA model. The GPU regression also
+exercised the four production manifests directly. The focused Simulation suite
+passed 68 tests.

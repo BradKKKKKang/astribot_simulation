@@ -31,12 +31,12 @@ They use mock environments and extracted backend methods. They do not verify
 DDS delivery, native WBC, Isaac physics or rendered image correctness.
 
 `python -m pytest tests/unit/test_fixed_layout_batch.py -o addopts='' -q`
-checks the three shipped fixed batches against their published assets, the
+checks the seven shipped fixed batches against their published assets, the
 07–08–09 head joint targets, and per-layout evidence across two managed resets.
 
 In the ROS2/Isaac environment on an isolated localhost ROS domain, run
-`python -m tests.integration.fixed_layout_reset press_button`. The same command
-accepts `penholder` and `item_classification`. Each invocation loads one scene,
+`python -m tests.integration.fixed_layout_reset press_button`. Pass a fixed
+task name such as `cap_pen` to check its batch. Each invocation loads one scene,
 resets all ten layouts in order, checks the measured object poses, joint targets,
 zero joint velocities and three decoded RGB frames, and takes one hold step per layout.
 
