@@ -4,7 +4,7 @@ name: swap_food_v2_fixed_pi05_sync_id_06
 robot:
   ref: ../../../../robots/astribot_s1_fixed_eval.yaml
 scene:
-  ref: ../profiles/scene.yaml
+  ref: ../../../../scenes/swap_food_v2_fixed.yaml
   overrides:
     objects:
       plate:
@@ -18,16 +18,9 @@ scene:
           xy: [0.036, -0.1034]
           clearance: 0.0048
 task:
-  ref: ../profiles/task.yaml
-  overrides:
-    initial_pose:
-      joint_targets_rad:
-        astribot_head: [-0.004612, 0.7985695]
+  ref: ../../../../tasks/swap_food_v2_fixed.yaml
 robot_placement:
-  frame: world
-  xy: [0, 0]
-  yaw: 0
-  grounding: geometry_min
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
 runtime:
   simulation:
     dt: 0.01

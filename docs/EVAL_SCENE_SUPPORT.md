@@ -68,14 +68,28 @@ All seven fixed task sets use episodes 0–9 of the `pi05_sync-id` recordings. T
 
 The YAML sets use `pi05_sync-id/00.yaml` through `09.yaml`. The three photo-numbered sets use their original JSON entry points, where 01–10 correspond to episodes 0–9. Each photo annotation now includes the matching episode under `real_eval`. The matches use the colored button centers, pen and holder landmarks, and classification object positions. Classification 01 uses the projected centers of all seven objects in the existing scene.
 
-From the project environment, run one synchronized hammer placement as follows.
+The four YAML sets reference shared scenes in `config/scenes/<task>_fixed.yaml` and tasks in `config/tasks/<task>_fixed.yaml`. Their episodes specify object placements. The fixed S1 base is positioned once in [astribot_s1_fixed_base.yaml](../config/robots/astribot_s1_fixed_base.yaml).
+
+To select the same robot joint pose for all four tasks, replace `{}` in [fixed_eval_initial_pose.yaml](../config/tasks/fixed_eval_initial_pose.yaml) with one of the following single lines.
+
+```yaml
+ref: initial_poses/real_eval_init_pose.yaml
+```
+
+```yaml
+ref: initial_poses/real_eval_init_pose_2.yaml
+```
+
+Each preset stores frame 0 of the corresponding HDF5 file, including the torso, arms, head and grippers. Each records the source path, command dataset and file digest. To select a pose for one task, set its own top-level `ref` to either preset in `config/tasks/<task>_fixed.yaml`. That choice applies to all ten episodes of that task. The default `{}` leaves the choice open. Interactive simulation can use the robot defaults, and managed evaluation requires a selected pose.
+
+After selecting a pose, check the synchronized hammer placement and start it from the project environment.
 
 ```bash
 python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml --managed-evaluation --check-config
 python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml
 ```
 
-The four YAML sets use the common black enclosure, a white 1.24 × 0.62 m panel and a 0.75 m tabletop height. Width and depth are image-based estimates. Camera intrinsics, lens distortion, table edges and gripper landmarks constrain the table position and estimated robot posture. Head angles vary by episode. Object placements use meters in `table.tabletop`, with +X to the robot's left and +Y toward the robot.
+The four YAML sets use the common black enclosure, a white 1.24 × 0.62 m panel and a 0.75 m tabletop height. Width and depth are image-based estimates. The table fit used camera intrinsics, lens distortion, table edges and gripper landmarks. The selected initial joints determine the head and wrist views at reset. Object placements use meters in `table.tabletop`, with +X to the robot's left and +Y toward the robot.
 
 Hit the block starts with two independently placed white covers and a green block. The operator briefly lifts both covers at the start of each recording. The hammer is under the image-left cover in episodes 0–4 and under the image-right cover in episodes 5–9. Each annotation includes the reveal frame, its registration to the reset image, the handle tip and the center of the hammer head. The cover is an open-bottom derivative of the published white box. The relative hammer and cover placement includes a clearance adjustment of up to 13 mm to fit within the modeled walls. The hammer rests on its head and handle.
 

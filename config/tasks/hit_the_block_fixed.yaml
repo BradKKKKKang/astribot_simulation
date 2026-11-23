@@ -1,0 +1,7 @@
+ref: fixed_eval_initial_pose.yaml
+overrides:
+  name: hammer_under_box_hit_cuboid
+  instruction: 找出白盒下的玩具锤，用锤子敲击桌上的绿色积木。
+  reset: null
+  success:
+    predicates: []

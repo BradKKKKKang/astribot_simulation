@@ -4,7 +4,7 @@ name: hit_the_block_fixed_pi05_sync_id_09
 robot:
   ref: ../../../../robots/astribot_s1_fixed_eval.yaml
 scene:
-  ref: ../profiles/scene.yaml
+  ref: ../../../../scenes/hit_the_block_fixed.yaml
   overrides:
     objects:
       cover_left:
@@ -24,16 +24,9 @@ scene:
           xy: [-0.15508, 0.00403]
           quaternion_wxyz: [0.323080403, 0.292690885, -0.643686294, -0.628982554]
 task:
-  ref: ../profiles/task.yaml
-  overrides:
-    initial_pose:
-      joint_targets_rad:
-        astribot_head: [0.0332876, 0.7902637]
+  ref: ../../../../tasks/hit_the_block_fixed.yaml
 robot_placement:
-  frame: world
-  xy: [0, 0]
-  yaw: 0
-  grounding: geometry_min
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
 runtime:
   simulation:
     dt: 0.01

@@ -1,4 +1,4 @@
-ref: ../../../../scenes/fixed_eval_table.yaml
+ref: fixed_eval_table.yaml
 overrides:
   name: put_block_back_fixed
   objects:

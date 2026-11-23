@@ -1,12 +1,13 @@
 """Check the correspondence between the real recordings and the fixed eval inputs."""
 import json
 from pathlib import Path
+from shutil import copytree
 
 import numpy as np
 import pytest
 
 from src.evaluation.managed import validate_managed_config
-from src.simulation_config.experiment_config import resolve_experiment
+from src.simulation_config.experiment_config import read_config, resolve_experiment
 from src.simulation_config.scene_profile import build_experiment_simulation_config
 
 
@@ -34,10 +35,15 @@ def test_fixed_real_eval_episodes(task, assets):
         run, episode = filename.parent.name, int(filename.stem)
         source_task = 'hammer_under_box_hit_cuboid' if task == 'hit_the_block' else task
         assert row['source'] == f'real_eval-{source_task}-{run}_episode_abs_{episode}.hdf5'
+        assert read_config(folder / filename)['task'] == {'ref': f'../../../../tasks/{task}_fixed.yaml'}
         resolved = resolve_experiment(folder / filename)
         config = build_experiment_simulation_config(resolved)
-        validate_managed_config(resolved, config)
         sections = resolved['sections']
+        if 'initial_pose' in sections['task']:
+            validate_managed_config(resolved, config)
+        else:
+            with pytest.raises(ValueError, match=r'managed evaluation requires task\.initial_pose'):
+                validate_managed_config(resolved, config)
         assert sections['task']['reset'] is None
         assert sections['output']['root'] == f'outputs/evaluation/{folder.name}/{run}/{episode:02}'
         assert config['use_fabric'] is False
@@ -68,6 +74,38 @@ def test_fixed_real_eval_episodes(task, assets):
             assert np.linalg.norm(xy['cover_left'] - xy['cover_right']) > .2
             assert objects[covered]['asset']['physics']['collision'] == 'sdf'
             assert objects['hammer']['bounds_world']['max'][2] < objects[covered]['bounds_world']['max'][2]
+
+
+@pytest.mark.parametrize('pose_name', ['real_eval_init_pose', 'real_eval_init_pose_2'])
+def test_select_recorded_pose_for_fixed_layouts(tmp_path, pose_name):
+    config_dir = EVALUATION.parents[1]
+    tasks = tmp_path / 'tasks'
+    copytree(config_dir / 'tasks', tasks)
+    for directory in ('scenes', 'robots'):
+        (tmp_path / directory).symlink_to(config_dir / directory, target_is_directory=True)
+    preset = f'initial_poses/{pose_name}.yaml'
+    (tasks / 'fixed_eval_initial_pose.yaml').write_text(f'ref: {preset}\n')
+    expected_pose = read_config(tasks / preset)['initial_pose']
+    assert Path(expected_pose['source']['hdf5']).stem == pose_name
+    assert expected_pose['source']['frame_index'] == 0
+
+    for group in ('cap_pen_fixed', 'hit_the_block_fixed', 'put_block_back_fixed', 'swap_food_v2_fixed'):
+        task_path = tasks / f'{group}.yaml'
+        task = read_config(task_path)
+        task['ref'] = 'fixed_eval_initial_pose.yaml'
+        selected_pose = expected_pose
+        if group == 'hit_the_block_fixed':
+            other = 'real_eval_init_pose_2' if pose_name == 'real_eval_init_pose' else 'real_eval_init_pose'
+            task['ref'] = f'initial_poses/{other}.yaml'
+            selected_pose = read_config(tasks / task['ref'])['initial_pose']
+        task_path.write_text(json.dumps(task))
+        source = EVALUATION / group / 'pi05_sync-id/00.yaml'
+        episode = tmp_path / source.relative_to(config_dir)
+        episode.parent.mkdir(parents=True)
+        episode.write_bytes(source.read_bytes())
+        resolved = resolve_experiment(episode)
+        assert resolved['sections']['task']['initial_pose'] == selected_pose
+        validate_managed_config(resolved, build_experiment_simulation_config(resolved))
 
 
 @pytest.mark.parametrize('task', ['penholder', 'press_button', 'item_classification'])

@@ -1,0 +1,7 @@
+ref: fixed_eval_initial_pose.yaml
+overrides:
+  name: swap_food_v2
+  instruction: 交换盘里和桌上的两份食物
+  reset: null
+  success:
+    predicates: []

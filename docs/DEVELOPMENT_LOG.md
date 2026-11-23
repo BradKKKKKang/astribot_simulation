@@ -2,6 +2,12 @@
 
 本日志供agent记录工作内容。最新改动放在文档最前面。
 
+## 2026-11-23 Select the initial robot pose independently of the fixed object layouts
+
+Moved the four synchronized YAML scene and task definitions into `config/scenes/` and `config/tasks/`. Removed the estimated joint targets from the tasks and the per-episode head overrides. The forty experiments reference a shared S1 base placement. The joint pose selector starts empty. A task can select either of the two recorded S1 poses directly or inherit the common choice. Each preset stores the SDK joint and gripper commands from frame 0 of its source HDF5 file. [Pose selection](EVAL_SCENE_SUPPORT.md#fixed-layouts-from-real-eval)
+
+Compared the forty resolved configurations with their pre-migration equivalents after excluding the intentionally changed task joint pose. All forty matched. Both presets were checked against their HDF5 command data and exercised through managed configuration validation for all forty layouts. The independent per-task selection was also verified. The focused placement, initial-pose and fixed-batch CPU suites passed 31 tests. This migration was verified at the configuration and CLI boundary.
+
 ## 2026-11-23 Synchronized fixed placements and the covered hammer task
 
 The seven fixed task sets each retain the ten placements from their Real Eval `pi05_sync-id` series. Removed 36 `pi05-id` configs from cap pen, swap food v2 and put block back. The ten photo-numbered configs in each of penholder, press button and item classification were matched to the synchronized recordings in order. Their annotations now identify the source episode and decoded head-frame digest. The first classification layout was checked by projecting its seven model centers onto the recording.

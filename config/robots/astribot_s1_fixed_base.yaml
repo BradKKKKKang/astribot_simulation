@@ -1,0 +1,4 @@
+frame: world
+xy: [0, 0]
+yaw: 0
+grounding: geometry_min

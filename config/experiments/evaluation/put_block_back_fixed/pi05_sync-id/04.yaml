@@ -4,7 +4,7 @@ name: put_block_back_fixed_pi05_sync_id_04
 robot:
   ref: ../../../../robots/astribot_s1_fixed_eval.yaml
 scene:
-  ref: ../profiles/scene.yaml
+  ref: ../../../../scenes/put_block_back_fixed.yaml
   overrides:
     objects:
       blue_left:
@@ -28,16 +28,9 @@ scene:
           xy: [-0.1023, 0.1262]
           clearance: 0.005
 task:
-  ref: ../profiles/task.yaml
-  overrides:
-    initial_pose:
-      joint_targets_rad:
-        astribot_head: [0.0232502, 0.8188071]
+  ref: ../../../../tasks/put_block_back_fixed.yaml
 robot_placement:
-  frame: world
-  xy: [0, 0]
-  yaw: 0
-  grounding: geometry_min
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
 runtime:
   simulation:
     dt: 0.01

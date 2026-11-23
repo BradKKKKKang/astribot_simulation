@@ -1,0 +1,7 @@
+ref: fixed_eval_initial_pose.yaml
+overrides:
+  name: put_block_back
+  instruction: 把蓝色圆柱移到绿碟，再放回原来的蓝碟
+  reset: null
+  success:
+    predicates: []

@@ -4,7 +4,7 @@ name: cap_pen_fixed_pi05_sync_id_00
 robot:
   ref: ../../../../robots/astribot_s1_fixed_eval.yaml
 scene:
-  ref: ../profiles/scene.yaml
+  ref: ../../../../scenes/cap_pen_fixed.yaml
   overrides:
     objects:
       pen:
@@ -16,16 +16,9 @@ scene:
           xy: [0.4828, 0.1089]
           quaternion_wxyz: [0.719761533, 0.0, 0.0, 0.694221388]
 task:
-  ref: ../profiles/task.yaml
-  overrides:
-    initial_pose:
-      joint_targets_rad:
-        astribot_head: [-0.0003509, 0.7969267]
+  ref: ../../../../tasks/cap_pen_fixed.yaml
 robot_placement:
-  frame: world
-  xy: [0, 0]
-  yaw: 0
-  grounding: geometry_min
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
 runtime:
   simulation:
     dt: 0.01
