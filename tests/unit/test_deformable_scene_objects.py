@@ -8,29 +8,23 @@ import numpy as np
 import pytest
 
 from src.simulation_config.deformable_geometry import (
-    fit_deformable_pose, tetrahedral_volume, validate_deformable,
+    fit_deformable_pose, tetrahedral_volume, validate_material,
 )
 from src.simulation_config.glb_geometry import rotation_matrix
 from src.simulation_config.isaac_scene_objects import read_scene_object_states, reset_scene_objects
 
 
-def physics():
-    path = Path(__file__).resolve().parents[2] / 'config/assets/wanjuxiong.json'
-    return json.loads(path.read_text())['physics']
-
-
 @pytest.mark.parametrize('key,value', [
-    ('youngs_modulus', 0), ('youngs_modulus', float('nan')), ('poissons_ratio', .5),
-    ('elasticity_damping', -1), ('self_collision', 1), ('collision_simplification_remeshing_resolution', True),
-    ('solver_position_iteration_count', 0), ('rest_offset', .01), ('core_nodes', ['missing']),
+    ('youngs_modulus_pa', 0), ('youngs_modulus_pa', float('nan')), ('poissons_ratio', .5),
+    ('density_kg_m3', -1), ('self_collision', 1), ('iterations', True),
+    ('iterations', 0), ('rest_offset_m', .01), ('unexpected', ['missing']),
 ])
-def test_invalid_soft_material_or_core_fails_before_runtime(key, value):
-    config = physics()
-    nodes = [{'node': n} for n in config['deformable']['core_nodes']]
-    validate_deformable(config, nodes)
-    config['deformable'][key] = value
-    with pytest.raises(ValueError, match='deformable'):
-        validate_deformable(config, nodes)
+def test_invalid_soft_material_fails_before_publish(key, value):
+    path = Path(__file__).resolve().parents[2] / 'config/assets/wanjuxiong.json'
+    material = json.loads(path.read_text())['deformable']['variants']['default']
+    validate_material('volume', material)
+    with pytest.raises(ValueError):
+        validate_material('volume', {**material, key: value})
 
 
 def test_cooking_requires_connected_nondegenerate_volume():
@@ -62,8 +56,8 @@ def test_soft_reset_restores_shape_velocity_free_targets_and_sampled_origin():
     local = np.array([[0, 0, 0], [.1, 0, 0], [0, .2, 0], [0, 0, .3]])
     rest = local @ rotation_matrix(initial[3:]).T + initial[:3]
     default = torch.tensor(np.c_[rest, np.zeros_like(rest)][None], dtype=torch.float32)
-    data = SimpleNamespace(default_nodal_state_w=default,
-                           nodal_kinematic_target=torch.zeros(1, 4, 4))
+    data = SimpleNamespace(default_nodal_state_w=SimpleNamespace(torch=default),
+                           nodal_kinematic_target=SimpleNamespace(torch=torch.zeros(1, 4, 4)))
     writes = {}
     body = SimpleNamespace(data=data, write_nodal_state_to_sim=lambda x: writes.update(state=x.clone()),
         write_nodal_kinematic_target_to_sim=lambda x: writes.update(targets=x.clone()), reset=lambda: None)
@@ -76,9 +70,9 @@ def test_soft_reset_restores_shape_velocity_free_targets_and_sampled_origin():
     assert torch.count_nonzero(writes['state'][..., 3:]) == 0
     assert torch.all(writes['targets'][..., 3] == 1)
     np.testing.assert_allclose(writes['targets'][..., :3], writes['state'][..., :3])
-    assert torch.equal(data.default_nodal_state_w, default)
+    assert torch.equal(data.default_nodal_state_w.torch, default)
     runtime['deformable'].pop('unselected')
-    data.nodal_pos_w = writes['state'][..., :3]
+    data.nodal_pos_w = SimpleNamespace(torch=writes['state'][..., :3])
     state = read_scene_object_states({'soft': body}, runtime)['bear']
     assert state['pose_world'][:3] == pytest.approx(target[:3], abs=1e-6)
     assert state['source'] == 'isaaclab_deformable_object'

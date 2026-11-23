@@ -1,7 +1,7 @@
 {
   "name": "yellow_penholder",
   "source": {
-    "path": "~/assets/yellow_penholder.glb",
+    "path": "/home/zihengkang/assets/yellow_penholder.glb",
     "sha256": "f0d4e6e00a44f175261e8df70623ba4d3caa14c46fb1fb80dcc2ac67c56257df",
     "description": "User-supplied GLB; source remains unchanged. Dimensions are explicit example choices, not measured physical calibration."
   },
@@ -28,5 +28,13 @@
     "friction": 0.6,
     "restitution": 0,
     "mass": 0.22
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "units": {
+    "mass": "kg",
+    "friction": "1",
+    "restitution": "1"
   }
 }

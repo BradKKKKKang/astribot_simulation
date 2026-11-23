@@ -111,7 +111,7 @@ def test_runtime_spawn_adapter_keeps_defaults_and_consumes_overrides():
     spawn_scene_environment(fake_sim_utils(calls),{'ground':{'enabled':False},'light':{'enabled':False},
         'background':{'usd_path':'/scene.usda','position':[1,2,3]}})
     assert calls == [('UsdFileCfg','/World/scene_background',{'usd_path':'/scene.usda'},
-                      {'translation':(1,2,3),'orientation':(1.,0.,0.,0.)})]
+                      {'translation':(1,2,3),'orientation':(0.,0.,0.,1.)})]
 
 
 @pytest.mark.parametrize('value', [-1, True, float('nan'), float('inf'), '0.08', None])
@@ -157,12 +157,12 @@ def test_backend_scene_method_consumes_config_without_importing_isaac(monkeypatc
     def simulation(config):
         calls.append(('physics', config))
         return SimpleNamespace(reset=lambda:None)
-    namespace={'SimulationCfg':cfg,'SimulationContext':simulation,
+    namespace={'IsaacLabAppManager':SimpleNamespace(physics=object()),'SimulationCfg':cfg,'SimulationContext':simulation,
                'sim_utils':fake_sim_utils(calls),'InteractiveSceneCfg':cfg,'InteractiveScene':interactive,
                'astribot_simu_log':lambda *args:None,'spawn_scene_environment':spawn_scene_environment,
                'camera_prim_path':camera_prim_path}
     exec(compile(ast.Module(body=[method],type_ignores=[]),'<scene-method>','exec'),namespace)
-    env=SimpleNamespace(physics_device='cpu',dt=.01,physics_substeps=substeps,decimation=1,use_fabric=True,
+    env=SimpleNamespace(physics_config=object(),physics_preset='physx_xpbd',physics_device='cpu',dt=.01,physics_substeps=substeps,decimation=1,use_fabric=True,
         robot_placement_declaration=None, resolved_robot_placement=None, scene_object_specs=[],
         _restore_initial_state=lambda:calls.append(('restore',)),
         scene_simulation=normalize_scene_simulation({'ground':{'enabled':False},'light':{'intensity':123}}),

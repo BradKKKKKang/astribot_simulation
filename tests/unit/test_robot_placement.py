@@ -137,8 +137,9 @@ def test_reset_restores_resolved_root_joints_commands_and_refreshes_actual_fk(mo
     calls = []
     def record(name):
         return lambda *args, **kwargs: calls.append((name, [x.clone() if torch.is_tensor(x) else x for x in args]))
-    env.robot = SimpleNamespace(data=SimpleNamespace(default_root_state=torch.zeros((1, 13)),
-        default_joint_pos=torch.tensor([[.4]]), default_joint_vel=torch.zeros((1, 1))))
+    env.robot = SimpleNamespace(data=SimpleNamespace(default_root_pose=SimpleNamespace(torch=torch.zeros((1, 7))),
+        default_root_vel=SimpleNamespace(torch=torch.zeros((1, 6))),
+        default_joint_pos=SimpleNamespace(torch=torch.tensor([[.4]])), default_joint_vel=SimpleNamespace(torch=torch.zeros((1, 1)))))
     for name in ('write_root_pose_to_sim', 'write_root_velocity_to_sim',
                  'write_joint_state_to_sim', 'set_joint_position_target'):
         setattr(env.robot, name, record(name))
@@ -171,7 +172,7 @@ def test_online_object_base_coordinates_use_actual_nonzero_robot_pose(monkeypatc
     env.scene, env.scene_object_keys = object(), {}
     q = math.sqrt(.5)
     env.robot = SimpleNamespace(find_bodies=lambda _: ([0], ['base']),
-        data=SimpleNamespace(body_state_w=torch.tensor([[[1, 2, .1, q, 0, 0, q]]])))
+        data=SimpleNamespace(body_link_pose_w=SimpleNamespace(torch=torch.tensor([[[1, 2, .1, 0, 0, q, q]]]))))
     monkeypatch.setattr(isaac_scene_objects, 'read_scene_object_states', lambda *args: {
         'pen': {'pose_world': [1, 3, .6, q, 0, 0, q], 'source': 'isaaclab_rigid_object'}})
     state = env.evaluation_state()

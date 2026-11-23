@@ -1,0 +1,20 @@
+{
+  "schema_version": 4,
+  "kind": "fixed_layout_batch",
+  "name": "item_classification_fixed_batch",
+  "members": [
+    "01.json",
+    "02.json",
+    "03.json",
+    "04.json",
+    "05.json",
+    "06.json",
+    "07.json",
+    "08.json",
+    "09.json",
+    "10.json"
+  ],
+  "output": {
+    "root": "outputs/evaluation/item_classification_fixed/batch"
+  }
+}

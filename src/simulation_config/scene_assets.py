@@ -13,29 +13,37 @@ from .poses import compose_pose
 
 
 @lru_cache(maxsize=16)
-def _geometry(path, modified, size):
-    return read_glb(path)
+def _geometry(path, modified, size, transform):
+    if transform is None:
+        return read_glb(path)
+    return read_glb(path, root_transform=np.asarray(transform).reshape(4, 4))
 
 
-def asset_geometry(asset):
+def asset_geometry(asset, transform=None):
     path = Path(asset['source']['path']).expanduser().resolve(strict=True)
     stat = path.stat()
-    geometry = _geometry(str(path), stat.st_mtime_ns, stat.st_size)
+    geometry = _geometry(str(path), stat.st_mtime_ns, stat.st_size, transform)
     if geometry['sha256'] != asset['source']['sha256']:
         raise ValueError(f'asset source digest changed: {asset["name"]}')
     return geometry
 
 
-def transformed_primitives(asset, scale=(1., 1., 1.)):
+def baked_geometry(asset, scale=(1., 1., 1.)):
     transform = asset['source_transform']
+    geometry = asset.get('geometry', {})
+    scale = np.array(scale) * geometry.get('baked_scale', [1, 1, 1]) * geometry.get('meters_per_unit', 1.)
     matrix = np.diag(scale) @ rotation_matrix(transform['quaternion_wxyz']) @ np.diag(transform['scale'])
+    correction = np.eye(4)
+    correction[:3, :3] = matrix
+    return asset_geometry(asset) if np.array_equal(correction, np.eye(4)) else asset_geometry(
+        asset, tuple(correction.ravel()))
+
+
+def transformed_primitives(asset, scale=(1., 1., 1.)):
+    source = baked_geometry(asset, scale)
     result = []
-    for original in asset_geometry(asset)['primitives']:
-        item = {**original, 'vertices': original['vertices'] @ matrix.T,
-                'attributes': dict(original['attributes'])}
-        if 'NORMAL' in item['attributes']:
-            normals = item['attributes']['NORMAL'] @ np.linalg.inv(matrix)
-            item['attributes']['NORMAL'] = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    for original in source['primitives']:
+        item = {**original, 'attributes': dict(original['attributes'])}
         color_matrix = asset.get('material', {}).get('vertex_color_matrix')
         if color_matrix is not None and 'COLOR_0' in item['attributes']:
             # GLB vertex colors are linear RGB. Keep alpha and the cached source
@@ -48,7 +56,7 @@ def transformed_primitives(asset, scale=(1., 1., 1.)):
 
 
 def validate_asset(asset):
-    _fields(asset, {'name', 'source', 'source_transform', 'material', 'physics', 'surfaces'}, 'asset')
+    _fields(asset, {'deformable', 'geometry', 'units', 'name', 'source', 'source_transform', 'material', 'physics', 'surfaces'}, 'asset')
     if not isinstance(asset.get('name'), str) or not asset['name']:
         raise ValueError('asset.name must be nonempty')
     source = asset.get('source', {})
@@ -62,8 +70,8 @@ def validate_asset(asset):
     if set(transform) != {'quaternion_wxyz', 'scale'}:
         raise ValueError('asset source axis rotation and scale must be explicit')
     pose_fields(transform, 'asset.source_transform')
-    if any(v <= 0 for v in vector(transform['scale'], 3, 'asset.source_transform.scale')):
-        raise ValueError('asset scale must be positive')
+    if any(v == 0 for v in vector(transform['scale'], 3, 'asset.source_transform.scale')):
+        raise ValueError('asset scale must be nonzero')
     material = asset.get('material', {})
     _fields(material, {'metallic', 'roughness', 'vertex_color_matrix'}, 'asset.material')
     for key in ('metallic', 'roughness'):
@@ -78,37 +86,32 @@ def validate_asset(asset):
             raise ValueError('asset.material.vertex_color_matrix requires three RGB rows')
         for row in color_matrix:
             vector(row, 3, 'asset.material.vertex_color_matrix row')
+    geometry = asset.get('geometry', {})
+    _fields(geometry, {'meters_per_unit','sizes','baked_scale','surface','volume','cable'}, 'asset.geometry')
+    units = geometry.get('meters_per_unit', 1)
+    if type(units) not in (int,float) or not math.isfinite(units) or units <= 0:
+        raise ValueError('meters_per_unit must be positive and finite')
     physics = asset.get('physics', {})
-    _fields(physics, {'body_type', 'collision', 'mass', 'friction', 'restitution', 'deformable', 'cloth'}, 'asset.physics')
-    if physics.get('body_type') not in ('static', 'dynamic', 'deformable', 'cloth'):
-        raise ValueError('asset body_type must be static, dynamic, deformable or cloth')
-    if physics.get('collision') not in ('triangle_mesh', 'convex_hull', 'sdf', 'tetrahedral', 'particle_cloth'):
-        raise ValueError('unsupported asset collision representation')
-    if physics['body_type'] == 'dynamic' and physics['collision'] == 'triangle_mesh':
-        raise ValueError('dynamic concave assets require sdf collision')
-    for field in ('mass', 'friction', 'restitution'):
-        if field in physics and (type(physics[field]) not in (int, float) or not math.isfinite(physics[field])
-                                 or physics[field] < 0 or field == 'mass' and physics[field] == 0):
-            raise ValueError(f'asset.physics.{field} must be finite and nonnegative (mass positive)')
-    if physics['body_type'] in ('dynamic', 'deformable', 'cloth') and 'mass' not in physics:
-        raise ValueError('dynamic or deformable asset requires explicit mass')
-    if physics['body_type'] == 'deformable':
-        from .deformable_geometry import validate_deformable
-        validate_deformable(physics, asset_geometry(asset)['primitives'])
-    elif 'deformable' in physics or physics['collision'] == 'tetrahedral':
-        raise ValueError('deformable parameters and tetrahedral collision require a deformable body')
-    if physics['body_type'] == 'cloth':
-        required={'stretch_stiffness','shear_stiffness','bend_stiffness','spring_damping',
-                  'velocity_damping','contact_offset','rest_offset','solver_iterations'}
-        c=physics.get('cloth',{})
-        if set(c)!=required or 'friction' not in physics or physics['collision']!='particle_cloth' or len(asset_geometry(asset)['primitives'])!=1:
-            raise ValueError('cloth requires one sewn midsurface and explicit particle_cloth parameters')
-        if any(type(c[k]) not in (int,float) or not math.isfinite(c[k]) or c[k]<0 for k in required):
-            raise ValueError('cloth parameters must be finite and nonnegative')
-        if type(c['solver_iterations']) is not int or c['solver_iterations']<1 or not 0<c['rest_offset']<c['contact_offset']:
-            raise ValueError('invalid cloth iterations or contact offsets')
-    elif 'cloth' in physics or physics['collision']=='particle_cloth':
-        raise ValueError('cloth parameters require a cloth body')
+    if physics:
+        _fields(physics, {'body_type','collision','mass','friction','restitution'}, 'asset.physics')
+        if physics.get('body_type') not in ('static','dynamic'):
+            raise ValueError('use deformable.kind for flexible assets')
+        if physics.get('collision') not in ('triangle_mesh','convex_hull','sdf'):
+            raise ValueError('unsupported rigid collision representation')
+        if physics['body_type'] == 'dynamic' and (physics['collision'] == 'triangle_mesh' or 'mass' not in physics):
+            raise ValueError('dynamic bodies require mass and convex hull or sdf collision')
+        for key in ('mass','friction','restitution'):
+            if key in physics and (type(physics[key]) not in (int,float) or not math.isfinite(physics[key]) or
+                                   physics[key] < 0 or key == 'mass' and physics[key] == 0):
+                raise ValueError(f'invalid rigid material field: {key}')
+    if 'deformable' in asset:
+        from .deformable_geometry import validate_material
+        cfg = asset['deformable']
+        _fields(cfg, {'kind','variants','default_variant'}, 'deformable')
+        if cfg.get('kind') not in ('cable','surface','volume') or not cfg.get('variants'):
+            raise ValueError('deformable requires a kind and material variants')
+        for values in cfg['variants'].values():
+            validate_material(cfg['kind'], values)
     surfaces = asset.get('surfaces', {})
     if not isinstance(surfaces, dict):
         raise ValueError('asset.surfaces must be an object')
@@ -177,12 +180,32 @@ def _asset_profile(spec, directory, seen=()):
     return asset
 
 
-def expand_scene_assets(scene, directory):
+def expand_scene_assets(scene, directory, *, preset='physx_xpbd', published=False):
     """Resolve asset refs relative to their declaration, then derive initial frames."""
     result = copy.deepcopy(scene)
+    from .asset_catalog import catalog, select_asset
+    catalogue = None
     for obj in result.get('objects', {}).values():
-        if 'asset' in obj:
-            obj['asset'] = _asset_profile(obj['asset'], directory)
+        if 'asset' not in obj:
+            continue
+        request = obj['asset']
+        if 'usd_path' in request and not published:
+            continue
+        if published or 'id' in request:
+            if 'id' not in request:
+                if 'ref' not in request or request.get('overrides'):
+                    raise ValueError('bake inline asset settings as a named geometry or material version')
+                profile = _asset_profile(request, directory)
+                request = {'id': profile['name']}
+            _fields(request, {'id', 'variant'}, 'scene asset selection')
+            if catalogue is None:
+                catalogue = catalog()
+            asset = select_asset(catalogue, request, preset, obj.get('scale', [1, 1, 1]))
+            obj['asset'] = asset
+            if asset['kind'] != 'none':
+                obj.pop('scale', None)
+        else:
+            obj['asset'] = _asset_profile(request, directory)
     validate_scene_objects(result)
     _, frames = resolve_scene_objects(result)
     result['frames'] = frames
@@ -228,7 +251,8 @@ def validate_scene_objects(scene):
             if 'placement' in obj or 'scale' in obj:
                 raise ValueError('physical placement requires an asset')
             continue
-        validate_asset(obj['asset'])
+        if 'usd_path' not in obj['asset']:
+            validate_asset(obj['asset'])
         if any(v <= 0 for v in vector(obj.get('scale', [1, 1, 1]), 3, 'object.scale')):
             raise ValueError('object scale must be positive')
         placement = obj.get('placement', {})
@@ -260,6 +284,13 @@ def validate_scene_objects(scene):
             validate_reset_yaw_range_degrees(placement['reset_yaw_range_degrees'])
             if placement.get('grounding') != 'geometry_min':
                 raise ValueError('reset_yaw_range_degrees requires geometry_min grounding')
+
+
+def placement_vertices(asset, scale):
+    if 'geometry_path' in asset:
+        from .asset_catalog import support_vertices
+        return support_vertices(asset) * scale
+    return np.concatenate([p['vertices'] for p in transformed_primitives(asset, scale)])
 
 
 def resolve_scene_objects(scene):
@@ -305,7 +336,7 @@ def resolve_scene_objects(scene):
         if 'xy' in placement:
             position[:2] = placement['xy']
         scale = obj.get('scale', [1., 1., 1.])
-        vertices = np.concatenate([p['vertices'] for p in transformed_primitives(obj['asset'], scale)])
+        vertices = placement_vertices(obj['asset'], scale)
         rotated = vertices @ rotation_matrix(quaternion).T
         if placement.get('grounding') == 'geometry_min':
             if 'position' in placement and abs(position[2]) > 1e-12:

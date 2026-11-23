@@ -3,10 +3,14 @@ import json
 
 import numpy as np
 
+from src.simulation_config.poses import pose_from_isaac
+
 
 def _array(value):
     if hasattr(value, 'detach'):
         value = value.detach().cpu().numpy()
+    elif hasattr(value, 'numpy'):
+        value = value.numpy()
     # PhysX reuses its count/index buffers between normal and friction queries.
     return np.array(value, copy=True)
 
@@ -166,14 +170,20 @@ class GraspDiagnostics:
     def sample(self, reset=False):
         robot = self.env.robot
         data = robot.data
+        finger_poses = {
+            name: pose_from_isaac(_array(data.body_link_pose_w[0, robot.body_names.index(name)])).tolist()
+            for name in self.fingers
+        }
+        objects = {}
+        for name, key in self.env.scene_object_keys['dynamic'].items():
+            body = self.env.scene[key].data
+            pose = pose_from_isaac(_array(body.root_link_pose_w[0]))
+            objects[name] = pose.tolist() + _array(body.root_com_vel_w[0]).tolist()
         result = {'status': 'ok', 'joint_names': list(robot.joint_names),
                   'joints': {key: _array(getattr(data, attr)[0]).tolist() for key, attr in (
                       ('position', 'joint_pos'), ('velocity', 'joint_vel'),
                       ('position_target', 'joint_pos_target'), ('velocity_target', 'joint_vel_target'))},
-                  'finger_pose_world': {name: _array(data.body_state_w[0, robot.body_names.index(name), :7]).tolist()
-                                        for name in self.fingers},
-                  'objects': {name: _array(self.env.scene[key].data.root_state_w[0]).tolist()
-                              for name, key in self.env.scene_object_keys['dynamic'].items()},
+                  'finger_pose_world': finger_poses, 'objects': objects,
                   'contacts': {name: {'status': 'unavailable', 'error': error}
                                for name, error in self.failures.items()}}
         if self.cloth_entries:

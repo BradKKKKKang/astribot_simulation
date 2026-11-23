@@ -19,22 +19,12 @@ Atlas 中选择 `simulation/item_classification_fixed_01` 至
 结果分别保存到 `outputs/evaluation/item_classification_fixed/01/` 至 `10/`。
 交互仿真持续运行到关闭窗口；6500 是 managed evaluation 的 episode 上限。
 
-01–10 的玩具熊均显式引用 `config/assets/wanjuxiong.json`，加载
-`~/assets/wanjuxiong_smooth_torso_w3p266.glb`，使用 FEM 弹性体和四面体碰撞。
-蓝色躯干宽度减少 1 cm，从约 4.266 cm 变为 3.266 cm；手脚向内平移保持连接，
-自身尺寸不变。粉色头部仍为宽约 4.879 cm、厚约 5.918 cm，头部所有几何不变。
-实际总宽约 6.693 cm（由耳朵决定）、总长约 9.923 cm、含鼻子厚度约 6.463 cm。
-整只熊质量 15 g、杨氏模量 30 kPa、动摩擦系数 2.0。
-各组保留自己的 XY 和朝向，加载时按新几何重新计算落桌高度和 1 mm 间隙。
-已运行的仿真需要先 Stop Simulation，再 Start Simulation；只执行 Reset 不会重新加载资产。
-当前资产路径与材料参数见[玩具熊配置](../../../assets/wanjuxiong.json)；历史修改与深压缩验证限制保留在[开发日志](../../../../docs/DEVELOPMENT_LOG.md)的 2026-11-06 条目中。
-
-01–10 的玩具猪也使用无绒毛模型：共享 `wanjuzhu.json` 引用仓库中的
-`config/assets/meshes/wanjuzhu_smooth.glb`。移除 14 组独立毛圈后，三角面从
-5,064,758 减至 106,838；身体、五官、刺绣、标签及其材质保持原样。
-玩具猪仍是 15 g 动态刚体，静摩擦和动摩擦系数均为 2.0；各组 XY 和朝向保留，
-初始落桌间隙仍为 1 mm。需重启仿真加载新模型，尚未实测 FPS 提升幅度。
-当前资产路径、来源哈希及物理参数见[玩具猪配置](../../../assets/wanjuzhu.json)。
+01–10 均通过资产 ID `wanjuxiong` 选择玩具熊，通过 `wanjuzhu` 选择玩具猪。
+[熊的构建配置](../../../assets/wanjuxiong.json)保留窄躯干 GLB 的文件名和摘要，
+[猪的构建配置](../../../assets/wanjuzhu.json)保留仓库内去绒毛 GLB 的文件名和摘要。
+熊使用离线四面体体网格，猪使用动态刚体。每次评测从同一代 USD 清单读取几何和物理层摘要。
+各组保留自己的物体组成、XY 和朝向，初始高度取旋转后的几何最低点并保留 1 mm 间隙。
+旧版熊的尺寸、质量调整和强压实验见[开发日志](../../../../docs/DEVELOPMENT_LOG.md)的 2026-11-06 条目。
 
 ## 摆放约定
 
@@ -48,7 +38,7 @@ Atlas 中选择 `simulation/item_classification_fixed_01` 至
 坐标为 `table.tabletop`，单位米；+X 朝画面左侧，+Y 朝机器人。
 四元数采用 WXYZ。所有物体用实际几何底面落桌，初始间隙 1 mm。
 `task.overrides.reset: null` 关闭随机重置；每次 reset 恢复同一组摆放。
-玩具熊使用弹性体，其余可移动物体使用动态刚体。当前 15 g、窄躯干版本的强压测试
+玩具熊使用弹性体，其余可移动物体使用动态刚体。历史 FEM 版本的 15 g 窄躯干强压测试
 出现局部单元翻转，整体物理检查未通过；此前通过的是 40 g、较宽躯干版本。
 真实夹爪捏合与滑落尚未复现，不能把减重视为已解决抓取问题。
 成功条件沿用当前显式空列表，不会凭空判定成功；达到 6500 steps 后结束为 timeout。
@@ -78,7 +68,7 @@ Atlas 中选择 `simulation/item_classification_fixed_01` 至
 ## 验证
 
 CPU 检查十组配置、managed evaluation 准入、01 摆放一致性、独立输出路径、
-熊的弹性模式/无绒毛几何/尺寸/摩擦系数、猪的无绒毛几何/刚体参数，以及实际网格的桌面边界和 1 mm 间隙：
+熊和猪的资产 ID、源模型与已构建 USD 摘要、刚柔类型，以及实际几何的桌面边界和 1 mm 间隙：
 
 ```bash
 OPENBLAS_NUM_THREADS=1 python config/experiments/evaluation/item_classification_fixed/review/verify.py check

@@ -18,7 +18,6 @@ def layouts():
     from src.evaluation.managed import validate_managed_config
     from src.simulation_config.experiment_config import resolve_experiment
     from src.simulation_config.scene_profile import build_experiment_simulation_config
-    from src.simulation_config.scene_assets import transformed_primitives
     annotations = json.loads((CONFIGS / 'review/annotations.json').read_text())
     paths = sorted(CONFIGS.glob('[0-9][0-9].json'))
     assert [p.stem for p in paths] == [f'{i:02}' for i in range(1, 11)]
@@ -32,13 +31,9 @@ def layouts():
         assert sections['task']['reset'] is None
         specs = {s['name']: s for s in data['scene_objects']}
         assert len(specs) == 8
-        bear_physics = specs['bear']['asset']['physics']
-        assert bear_physics['body_type'] == 'deformable', path.name
-        assert bear_physics['collision'] == 'tetrahedral', path.name
-        assert bear_physics['friction'] == 2.0, path.name
-        assert bear_physics['mass'] == .015, path.name
-        assert bear_physics['deformable']['youngs_modulus'] == 30000, path.name
-        assert bear_physics['deformable']['simulation_hexahedral_resolution'] == 20, path.name
+        bear = specs['bear']['asset']
+        assert bear['name'] == 'wanjuxiong' and bear['kind'] == 'volume'
+        assert specs['pig']['asset']['name'] == 'wanjuzhu'
         pig_physics = specs['pig']['asset']['physics']
         assert pig_physics['body_type'] == 'dynamic', path.name
         assert pig_physics['collision'] == 'convex_hull', path.name
@@ -57,27 +52,10 @@ def layouts():
                 assert spec['asset'] == first_specs[name]['asset']
                 assert spec['scale'] == first_specs[name]['scale']
         else:
-            pig = specs['pig']
-            pig_primitives = transformed_primitives(pig['asset'], pig['scale'])
-            assert not any('_Loops_' in p['node'] for p in pig_primitives)
-            assert sum(len(p['faces']) for p in pig_primitives) == 106838
-            bear = specs['bear']
-            primitives = transformed_primitives(bear['asset'], bear['scale'])
-            points = np.concatenate([p['vertices'] for p in primitives])
-            head = np.concatenate([p['vertices'] for p in primitives
-                                   if p['node'].startswith(('Head_', 'Ear_', 'Nose_', 'HangingLoop_'))])
-            face = np.concatenate([p['vertices'] for p in primitives if p['node'].startswith('Head_')])
-            torso = np.concatenate([p['vertices'] for p in primitives if p['node'].startswith('Torso_')])
-            assert not any(p['node'].endswith('_ShortPlushPile') for p in primitives)
-            assert sum(len(p['faces']) for p in primitives) == 113280
-            # Blue torso narrows by 1 cm; limbs move inward, and ears now
-            # determine the whole bear's maximum width.
-            assert abs(np.ptp(points[:, 0]) - .06693060337258223) < 1e-7
-            assert abs(np.ptp(torso[:, 0]) - .032657366520862985) < 1e-7
-            assert abs(np.ptp(face[:, 0]) - .04879222291078442) < 1e-7
-            # Source +90 X rotation maps glTF depth Z to asset Y.
-            assert abs(np.ptp(face[:, 1]) - .05918472644863808) < 1e-7
-            assert abs(np.ptp(head[:, 1]) - .06462589709922112) < 1e-7
+            for spec in specs.values():
+                asset = spec['asset']
+                assert hashlib.sha256(Path(asset['geometry_path']).read_bytes()).hexdigest() == asset['geometry_sha256']
+                assert hashlib.sha256(Path(asset['usd_path']).read_bytes()).hexdigest() == asset['sha256']
             for name, placement in annotations['baseline_placements'].items():
                 assert sections['scene']['objects'][name]['placement'] == placement
         result.append((path, resolved, data))
@@ -91,6 +69,7 @@ def capture(output):
         raise RuntimeError('Capture requires ROS_LOCALHOST_ONLY=1 and ROS_DOMAIN_ID=197')
     configurations = layouts()
     output.mkdir(parents=True, exist_ok=False)
+    from src.simulation_config.poses import quat_xyzw_to_wxyz
     from src.astribot_envs.astribot_envs_factory import AstribotEnvsFactory
 
     def loop(factory):
@@ -132,7 +111,7 @@ def capture(output):
                 distortion = env._camera_distortions.get(name)
                 cameras[name] = {
                     'position': cam.data.pos_w[0].cpu().tolist(),
-                    'quaternion_wxyz_opencv': cam.data.quat_w_ros[0].cpu().tolist(),
+                    'quaternion_wxyz_opencv': quat_xyzw_to_wxyz(cam.data.quat_w_ros.torch[0].cpu().numpy()).tolist(),
                     'K': cam.data.intrinsic_matrices[0].cpu().tolist(),
                     'distortion': distortion.coefficients.tolist() if distortion else [0.] * 5,
                 }

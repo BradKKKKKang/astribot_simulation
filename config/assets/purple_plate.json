@@ -1,7 +1,7 @@
 {
   "name": "purple_plate",
   "source": {
-    "path": "~/assets/panzi.glb",
+    "path": "/home/zihengkang/assets/panzi.glb",
     "sha256": "b8431d2e156e2921753285b9f0e85768ded635551fa74e8315106abff96c35f0",
     "description": "Pass-6 panzi. Diameter assumed 20 cm from scene reference; uniform 0.20 scale gives height 1.7992 cm."
   },
@@ -24,5 +24,13 @@
     "friction": 0.6,
     "restitution": 0,
     "mass": 0.15
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "units": {
+    "mass": "kg",
+    "friction": "1",
+    "restitution": "1"
   }
 }

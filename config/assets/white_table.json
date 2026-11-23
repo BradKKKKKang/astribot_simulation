@@ -65,5 +65,13 @@
       "geometry_node": "Tabletop flat continuous off-white surface",
       "description": "Center of the actual white panel top; usable rectangle inset 0.02 m from its bounds to avoid rounded edges. No independent source frame is claimed."
     }
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "units": {
+    "mass": "kg",
+    "friction": "1",
+    "restitution": "1"
   }
 }

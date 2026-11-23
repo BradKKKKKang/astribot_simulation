@@ -30,6 +30,15 @@ reporting, reset cancellation, Replay exclusivity and fixed-step tests run on CP
 They use mock environments and extracted backend methods. They do not verify
 DDS delivery, native WBC, Isaac physics or rendered image correctness.
 
+`python -m pytest tests/unit/test_fixed_layout_batch.py -o addopts='' -q`
+checks the three shipped fixed batches against their published assets, the
+07–08–09 head joint targets, and per-layout evidence across two managed resets.
+
+In the ROS2/Isaac environment on an isolated localhost ROS domain, run
+`python -m tests.integration.fixed_layout_reset press_button`. The same command
+accepts `penholder` and `item_classification`. Each invocation loads one scene,
+resets all ten layouts in order, checks the measured object poses, joint targets,
+zero joint velocities and three decoded RGB frames, and takes one hold step per layout.
 
 Placement publication tests run without ROS or USD:
 `python -m pytest tests/unit/test_placement_web_publish.py -o addopts='' -q`.
@@ -163,3 +172,50 @@ PyArrow, and deformable geometry needs SciPy. USD camera checks need `pxr.Usd`;
 PhysX authoring additionally needs Isaac Kit's `pxr.PhysxSchema`. Missing optional
 dependencies are reported as skips. None of these tests establishes GPU settling,
 robot grasping or policy success.
+
+### Published USD asset integration
+
+Run the topology fixtures with `python -m pytest -q tests/unit/test_usd_topology.py`.
+They cover flat and hemmed cloth, folded and overlapping sheets, an open bag with
+handle cutouts, UV seams, marked cable segments and a nested reflected transform.
+
+Build the [asset catalog](../docs/EVAL_SCENE_SUPPORT.md) before running the S1
+fixtures. Use an Isaac Lab 3.0 GPU environment with ROS and localhost-only domains.
+Run each command from the repository root. Each invocation owns its launcher.
+
+```bash
+source env.sh
+export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=187
+python -m tests.integration.usd_towel_eval physx_xpbd
+python -m tests.integration.usd_towel_eval newton_vbd --variant wet
+export ROS_DOMAIN_ID=185
+python -m tests.integration.usd_scene_eval classification newton_vbd
+python -m tests.integration.usd_scene_eval fold physx_xpbd
+```
+
+The towel checks the first step and settled height, layer separation after folding,
+S1 head movement and repeated seeded reset with the GLB reader disabled. Newton
+also checks cloth contacts against moving S1 jaw colliders. `--cameras` checks
+decoding of all three managed RGB snapshots. The classification fixture checks the
+seven movable objects after forty control periods. The folding fixture uses the
+task's configured grasp and settling sequence.
+
+The dimension fixtures need Isaac Lab 3.0, Open3D and a CUDA device. Preparing
+them writes an empty temporary directory, builds the block and cable, removes
+their source GLBs, adds a material and exercises failed-build rollback.
+
+```bash
+fixture_dir=$(mktemp -d)
+python -m tests.integration.usd_deformable_smoke prepare "$fixture_dir"
+python -m tests.integration.usd_deformable_smoke physx_xpbd "$fixture_dir"
+python -m tests.integration.usd_deformable_smoke newton_vbd "$fixture_dir"
+```
+
+With the full catalog available, the same fixture can run alongside S1 and the
+white table. This also exercises rigid-submodel gravity compensation with rod
+joints present.
+
+```bash
+export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=185
+python -m tests.integration.usd_deformable_smoke s1_cable "$fixture_dir"
+```

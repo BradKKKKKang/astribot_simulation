@@ -37,7 +37,7 @@
           "support"
         ],
         "asset": {
-          "ref": "../assets/white_table.json"
+          "id": "white_table"
         },
         "scale": [
           0.9061985107009809,
@@ -65,7 +65,8 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/fold_tshirt.json"
+          "id": "fold_tshirt",
+          "variant": "dry"
         },
         "placement": {
           "frame": "table.tabletop",

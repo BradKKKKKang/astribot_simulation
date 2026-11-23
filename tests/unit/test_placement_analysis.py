@@ -115,7 +115,7 @@ def test_recorder_measured_tcp_frames_event_snapshot_and_typed_empty_output(tmp_
     recorder = PlacementRecorder(env, settings, 'single-arm')
     poses = [[1, 2, 0, 1, 0, 0, 0], [1.5, 2.2, 1, 1, 0, 0, 0], [1.5, 1.8, 1, 1, 0, 0, 0]]
     for index in range(30):
-        data.body_link_pose_w = Tensor([poses])
+        data.body_link_pose_w = SimpleNamespace(torch=Tensor(np.asarray([poses])[..., [0, 1, 2, 4, 5, 6, 3]]))
         data.joint_pos = Tensor([[0 if index < 10 or index >= 20 else 100, 0]])
         recorder.sample(index*.01)
     events = recorder.finish()
@@ -191,7 +191,7 @@ def test_recorder_runs_only_the_task_detector_despite_other_hand_activity(operat
     times, positions = press_trajectory()
     for timestamp, point in zip(times, positions):
         poses = [[0, 0, 0, 1, 0, 0, 0], [*point, 1, 0, 0, 0], [0, -.2, 1, 1, 0, 0, 0]]
-        data.body_link_pose_w = Tensor([poses])
+        data.body_link_pose_w = SimpleNamespace(torch=Tensor(np.asarray([poses])[..., [0, 1, 2, 4, 5, 6, 3]]))
         data.joint_pos = Tensor([[100, 100 if timestamp >= 2 else 0]])
         recorder.sample(timestamp)
     events = recorder.finish()

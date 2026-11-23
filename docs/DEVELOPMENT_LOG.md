@@ -26,6 +26,23 @@ The two Real Eval recording series yielded 21 pen layouts, 24 food layouts and 2
 
 All 66 configurations passed managed evaluation configuration validation. The three focused CPU regression cases passed. In Isaac Lab with PhysX and ROS 2 loopback, every reset reproduced the configured object centers and produced head and both wrist RGB images before the first physics step. While holding the initial joint targets for 35 steps at 0.01 s, the largest observed object center displacement was 2.7 mm for cap pen, 3.3 mm for swap food and 2.6 mm for put block back. Policy success and real hardware execution were outside this placement check. [Configuration and source mapping](EVAL_SCENE_SUPPORT.md#fixed-layouts-from-real-eval)
 
+## 2026-11-21: Decouple simulator and SDK startup
+
+- Supersedes the preceding runtime-wrapper design at the user's request. Removed the newly added `run_robot.sh`, `sdk_simulation.py`, SDK installer/requirements, and wrapper-specific tests from this repository. The simulator's existing Python entry points retain their responsibilities. No new launch shell or SDK example wrapper replaces them.
+- `source env.sh` in a fresh Bash/Zsh shell now selects the local uv simulator environment when no ROS environment is selected; explicit ROS/message environments still work. ROS 2 defaults to domain 197 and loopback, with normal ROS environment overrides. ROS 1 keeps its previous domain default. The simulator environment only references simulator-owned resources.
+- SDK-owned setup lives in the SDK repository: its `env.sh` activates its own Python 3.10 `.venv` and sources portable local Humble overlays. `source env.sh simulation` selects the SDK's own loopback profile and domain 197; plain source retains hardware mode/default domain 25. SDK requirements and native libraries reside there. The old simulation-side `.venv-sdk` was removed after the independent environment passed import checks. Existing `examples/101-get_joint_states.py` and `examples/105-set_joint_position_direct.py` need no wrapper or simulator Python imports.
+- Validation: 4 focused Bash/Zsh environment tests passed, including preservation of an explicitly selected ROS workspace/domain/network. Both shells successfully sourced each real repository's environment; SDK native/example imports and serialization passed, and a Python 3.10 SDK command serialized to CDR decoded correctly under the simulator's Python 3.12 messages. Both original simulator entry points passed `--check-config`. This change started no ROS nodes, simulator, or robot actions; previous dynamic evidence remains recorded below and was not rerun.
+- Updated both repositories' user instructions. Existing staged changes were preserved; no commit was created, as requested.
+
+## 2026-11-21: SDK to ROS 2 to Isaac Lab runtime
+
+- Added `scripts/run_robot.sh` with independent `sim`, `sdk`, `sdk-python`, `check-sdk`, and `check-sim` entry points. Paths derive from the checkout, with explicit overrides. The current simulator remains in Python 3.12 / Isaac Lab 3.0.0 / Isaac Sim 6.2.0.0; the SDK uses a separate Python 3.10 runtime and its existing local Humble overlays. The launcher removes inherited Python/ROS paths, selects domain 197 by default, and applies UDP loopback-only DDS configuration instead of the SDK's hardware environment script.
+- Added a local SDK runtime installer and dependency list. SDK dependencies and extracted Ubuntu native libraries live in ignored `.venv-sdk`; simulator packages and system packages are unchanged. The container administrator created the native SDK's required writable log directories under `/opt/astribot_ros`. Import checks now report actionable errors before the native logger can abort. SDK source and robot assets were not modified.
+- Added `sdk_simulation.py`: `state` obtains measured SDK joint feedback; `hold` forwards that measured pose through `set_joints_position` with direct control, WBC disabled, and original radian/gripper-percent units. Preflight reuses the existing simulation feedback contract, checks simulation mode, and refuses discovered managed evaluation or an existing SDK controller. ROS service waiting uses an executor tied to its own context. The built-in SDK command has a process-level timeout and closes its subscriptions, controller, middleware, executor, and spin thread.
+- Static/mock validation: shell syntax and help, Python syntax, whitespace checks, and 8 focused tests passed. Cases cover invalid/overflowing domain values, direct invocation without the project loopback profile, managed/busy controller rejection, scoped ROS executor cleanup, and measured-pose forwarding without unit conversion. SDK native imports and ROS message serialization passed in Python 3.10; simulator dependency checks and robot `--check-config` passed in Python 3.12.
+- Isolated connection check (2026-11-20): confirmed domain 197 had no other nodes, started the current robot headless with cameras disabled, and held the measured pose for one second through the actual SDK. Each of the six controlled parts had 97 matching ROS commands and subsequent valid simulation feedback. SDK and simulator both exited with code 0, without a forced stop. Logs: `/tmp/astribot-sdk-runtime-vlo3dbxr/{result.json,sdk.log,simulation.log}`. The earlier preflight attempt failed before SDK command dispatch because it used the default executor with a scoped context; the explicit-context executor fix was checked by both mock coverage and this successful run.
+- Scope: this validates runtime setup and command/feedback routing, not motion tracking, grasp success, camera streaming, or hardware. No old cloth baseline was reproduced. Newton robot integration, T-shirt scenes, and VBD/XPBD/PBD comparisons remain for the next task. User startup instructions are in README.
+
 ## 2026-11-16：排查 T-shirt 闭合间隙并补充逐粒子夹持诊断
 
 - **已有运行证据**：离线读取加厚后的 `fold_tshirt_fix/run-4e95fd1f513e548ac3760256/episode-000001`，分析 step 0–5943（59.43 s）的实际指尖位姿、关节目标／反馈与 PhysX cooked convex hull。沿闭合轴的名义间隙为 90%→11.79 mm、95%→6.31 mm、98%→3.03 mm、100%→0.85 mm。step 612 左手反馈 98.77%，投影间隙约 2.18 mm；step 4095 右手反馈 100.01%，投影间隙约 0.84 mm。数据不支持“夹爪始终关不拢”为唯一原因。
@@ -1264,3 +1281,211 @@ Validation: managed evaluation tests 39 passed; empty-scene configuration check 
 - Backend lookup distinguishes an absent simulator module from an import or construction failure inside that backend. Isaac argument parsing now reports its errors on stderr.
 - Running the default command from a plain project Python on an isolated localhost ROS domain reached node and joint interface initialization. The installed Isaac Lab 3.0 launcher then rejected the existing camera argument. The default textured USD is also absent from the pinned descriptions checkout. Isaac compatibility and model generation are separate work.
 - The factory and integrated launcher tests passed 11 cases and skipped seven cases that require user-supplied GLBs. Also verified partial ROS 2 activation and the original CLI error path.
+
+## 2026-11-19 — Isaac Lab 3.0 runtime and pose migration
+
+Both simulation entry points now map the requested display mode and configured
+cameras to the Isaac Lab 3.0 Kit launcher. Camera capture, simulation time,
+implicit drive limits and reset buffers use the 3.0 interfaces. Astribot
+configuration, ROS feedback, TCP placement records and evaluation files use
+WXYZ. The adapter converts at Isaac Lab reads and writes. USD Gf and the
+project's pose math retain their own conventions.
+[Isaac Lab migration guide](https://docs.nvidia.com/isaaclab/3.0/isaac-lab/migrating-to-3-0)
+and [PhysX launcher documentation](https://docs.nvidia.com/isaaclab/3.0/concepts/isaac-sim-phys-x).
+
+On an RTX 4090 and localhost-only ROS 2, the YAML entry point reset and stepped
+the S1 base USD and read a nonblack third-person RGB frame. The integrated button
+scene returned the expected 0.6 rad base yaw and dynamic-object rotations after
+reset, updated a drive limit, and stepped physics. A temporary USD layer with
+three test camera prims exercised RGB and JPEG snapshots. Launcher resolution
+covered all four viewport/camera combinations. The GUI window and production
+camera calibration were not exercised.
+
+The focused suite recorded 258 passes, 10 skips and four missing-file failures.
+This checkout lacks the default textured S1 USD and external GLBs for several
+evaluation scenes. Nine skips require user assets and one requires PhysxSchema
+in the standalone test process.
+
+## 2026-11-21 — Recorded high-lift cloth backend comparison
+
+Added `scripts/diagnostics/cloth_compare.py` with preparation, isolated native
+trials, a six-condition matrix, quantitative reporting and offline video
+rendering. The complete 2,430-command / 24.3-second high-lift trace supplies
+measured kinematic robot boundary motion. This diagnostic starts no ROS or SDK
+nodes and is not a replacement for the SDK / ROS dataset replay workflow.
+Prepared input hashes, runtime versions, implementation hashes, raw sampled
+vertices and failure boundaries are retained. Reports reject mismatched input
+data, motion boundaries, schedules, ambiguous attempts and unrelated runtime
+errors. PhysX native error events invalidate contact-overflow results even when
+returned vertices remain finite.
+
+The purple shirt uses 22,462 welded vertices and 44,568 triangles. The SimReady
+cleaning-cloth USD is authored as a rigid asset; its derived surface preserves
+53,641 vertices, 107,214 triangles, original dimensions and two disconnected
+components. Native membrane, spring, bending and contact models differ; equal
+coefficient values do not establish calibrated material equivalence. Newton
+VBD uses centimetres internally with explicit dimensional conversion; XPBD
+and PhysX use metres. All recorded geometry and metrics use SI units.
+
+On RTX 4090 with Newton 1.6.1, Warp 1.17 and Isaac Sim 6.2, the default 100 Hz,
+four-substep, 32-iteration matrix completed all three shirt trajectories and
+the SimReady XPBD trajectory. Shirt control-step medians were 266.54 ms (VBD),
+20.19 ms (XPBD) and 35.20 ms (PhysX); these include boundary and collision work
+and are single-run observations. Both XPBD assets had severe initial
+distortion. Shirt VBD and PhysX did not reproduce effective pickup. SimReady
+VBD was nonfinite at the 0.25-second sampled check; SimReady PhysX overflowed
+surface contact capacity during initialization. A separate 33,554,432-contact
+probe also overflowed and approached the 24 GB device limit. Failed cases have
+no full-trajectory or performance score. This is a recorded baseline and input
+compatibility investigation, not a successful grasp or solver superiority claim.
+
+Six focused CPU unittest cases passed, covering mesh welding/components,
+command/trace agreement, quaternion interpolation and report rejection of
+invalid or mismatched evidence. Static syntax and whitespace checks passed.
+Physics tests used isolated native simulation only; no hardware, ROS replay,
+robot force feedback or material calibration was exercised. Local outputs are
+under `outputs/diagnostics/cloth_compare_20261121_final`; superseded probes are
+kept separately for diagnosis. Existing staged work and source assets remain
+untouched. Native physics failures are retained, so no completion commit is
+created for this experimental baseline.
+
+Both comparison videos were encoded and decoded successfully: 487 frames each,
+20 fps, 1920 × 544, with sampled timestamps from 0 to 24.30 s. The extra initial
+sample makes each container 24.35 s long. Keyframes were visually inspected;
+numerical failures freeze at the last valid state and initialization failures
+show an error card. `verification.json` records video hashes, trial outcomes
+and unchanged source hashes. Rendering uses cached frames so an interrupted
+offline batch can resume without repeating physics.
+
+## 2026-11-21 — S1 white-cloth contact grasp and shake
+
+Added an isolated Isaac Lab 3.0 test under `scripts/white_cloth_shake`. It
+prepares the supplied centimetre-scale white USDC as an open, oriented
+triangle surface in metres (13,667 vertices, 27,026 triangles, 312 boundary
+edges). The two settling passes author a PhysX surface XPBD FEM asset and a
+Newton VBD asset. The grasp tests reload those USD layers from disk. The S1,
+black enclosure and calibrated white tabletop come from the existing project
+assets. Newton's right fingertip proxies use the convex hulls of the original
+S1 collision meshes.
+
+The six-vertex material patch is selected by distance along the mesh from a
+boundary vertex. IK produces a 100 Hz joint trajectory for the actual right
+finger pads. After a 3 cm probe, the arm lifts 21.5 cm toward the table centre,
+shakes for three cycles at 1.5 Hz, lowers the garment and releases it. Both
+backends start the robot runs from the included 2-second PhysX settling
+checkpoint with zero nodal velocity. This fixes the approach geometry across
+GPU runs. All cloth nodes remain dynamic during grasp and release. An earlier
+outward lift slipped after the probe. Independent settling can expose a
+different fold and invalidate the same approach angle.
+
+The isolated GPU runs used Isaac Lab 3.0.0, Isaac Sim 6.2.0, Newton 1.6.1 and
+Warp 1.17.0 on an RTX 4090. The recorded cloth area was 1.1074 m². The mass
+(199 g), thickness (1 mm), friction and bending parameters are experimental.
+Both backends completed the separate settling, empty robot and probe runs,
+and lifted the material patch through all three shake cycles. In the clean
+replay the minimum patch rise during shaking was 188.6 mm for PhysX and
+177.4 mm for VBD. The maximum patch-to-pad-centre distance was 6.5 and
+12.8 mm respectively. The far hem stays largely supported by the table.
+The camera comparison pairs 203 measured frames per backend at 20 fps.
+All 27 focused white-cloth and existing cloth-scene CPU tests passed with the
+Torch-enabled interpreter.
+
+## 2026-11-21 — Centre grasp and shake of a 50 × 100 cm navy towel
+
+The temporary S1 demo generates a metric GLB with a connected, two-sided
+triangle surface (0.50 m², 6,771 vertices and 13,200 triangles). The scene
+aligns the towel centre with the white tabletop centre and starts the lower
+surface 5 mm above it. A separate placement layer gives the cloth a symmetric
+52 mm fold through its material centre. Every node remains free throughout
+the run. A solid box fitted to the visible top supports the cloth. The right
+finger pads close across the fold and the arm and torso raise the towel. The
+controller checks clearance across the entire mesh before starting three
+vertical oscillations at 1.5 Hz. The test ends with a measured release.
+
+Both Isaac Lab 3 backends passed the settle, empty-arm, probe and full-motion
+checks on the same 1,191-step joint trajectory. PhysX and Newton reached
+10 mm clearance for the entire towel at 3.79 s and 3.73 s, respectively.
+Shaking began at 5.52 s. Minimum clearance over the three cycles was 84.4 mm
+for PhysX XPBD and 30.7 mm for Newton VBD. The horizontal offsets of the
+closed pads from the table centre were 6.9 mm and 7.1 mm. The paired recording
+contains 239 synchronized frames per solver at 20 fps.
+
+The assumed density is 320 g/m² and thickness is 2 mm. Newton uses one-way
+MJWarp fingertip motion and full-surface VBD contacts with a proxy mass
+scale of 64. The peak local edge extension relative to the flat rest mesh
+was 171% in VBD and 13.3% in PhysX. These contact and fabric parameters
+are experimental. PhysX recorded a transient 3.7 mm cloth-node penetration
+of the tabletop on release. The focused CPU tests passed (30 tests).
+
+## 2026-11-21 — Offline USD assets and preset-selected eval
+
+The compiler built the 20 GLBs in the local library and six mapped repository
+models. The validated catalog contains 26 metric geometry layers, 32
+variant/backend physics layers, 43 distinct textures and an S1 Newton fingertip
+collision layer. Eleven unconfigured assets have geometry-only status. The
+builder reopens its products and checks relative references and materials.
+Publication verifies the copied digests and switches the manifest atomically. A failed material build preserved
+the previous version. A wet-only build from the towel geometry and a source-free
+material profile preserved the inode and digest of both dry layers and the
+geometry. The towel geometry SHA-256 was
+`533590ad68c91580efe5379d036c40b61183ca00e26cb3b4fa529d25a06eea18`.
+
+Headless Isaac Lab 3.0.0 ran the normal S1 environment in isolated ROS domains on
+RTX 4090 GPUs. Both backends supported towel drop, overlapping-layer separation,
+head joint control and repeated seeded reset with GLB reads disabled. At 100
+control periods, the lowest dry towel node was 0.7510 m on PhysX and 0.7530 m
+on Newton above a 0.7500 m tabletop. Both final presets gave approximately 2 mm
+median separation in the fold probe. Newton reported particle contacts on both
+right fingertip colliders. Dry and wet variants ran on both engines. Three
+managed RGB snapshots per backend decoded successfully in headless RTX mode.
+
+Mesh fixtures checked flat and thickened fabric, a folded sheet and a bag with
+separately connected front and back walls, an open mouth and handle cutouts.
+After removal of the source GLBs, the closed block deformed on both engines and
+the Newton cable settled on the ground and restored its segment state. In a
+separate S1 scene, cable segment centers settled between 0.75410 and 0.75412 m
+on the white table and returned to their configured 0.84 m height on reset.
+The coupled scene computes S1 gravity compensation in the rigid submodel because
+the native full-model inverse-dynamics function rejects rod joints.
+
+All 41 eval configurations resolved against the catalog. The ten classification
+layout checks passed. Fold and classification both loaded, reset and stepped on
+each backend. The physics probes verify the configured simulations. The dry and
+wet material coefficients remain experimental. The runs did not estimate policy
+scores or measure fabric properties.
+
+The focused CPU regression passed 259 tests with one optional USD test skipped.
+The broader host regression, excluding two modules that import removed
+diagnostics and one that needs ROS cv_bridge, reported 652 passes, five skips and
+three failures. The same three failures reproduced against the pre-refactor Git
+index in an independent checkout. They concern a horizontal pen success
+expectation, an unresolved-sublayer message assertion and replay velocity
+compensation. GPU integration and CPU regression commands are in
+[the test guide](../tests/README.md).
+
+## 2026-11-23 — Managed fixed layouts in one Isaac process
+
+The penholder, item classification and press button fixed directories each have a
+`batch.json` listing the ten existing layouts in episode order. Atlas schedules
+one episode per member. Simulation restores the selected joints, hold targets
+and movable object states in the existing scene. An initialization tick updates
+camera mounts and deformable meshes before Simulation reapplies the initial
+state and captures step zero. The batch fingerprint includes the ordered member
+fingerprints. Each member receives its episode report and trace. The batch
+output directory receives the run summary.
+
+Isolated ROS2/Isaac GPU tests ran all thirty layouts through Atlas
+`SimulationEpisode` and `SimulationRPC`, with one Isaac process per group and
+one hold step per episode. All ninety reset JPEGs decoded with visible content.
+Measured movable object poses and joint positions matched the configured targets,
+and measured joint velocities were zero within tolerance. Button layout 08 used
+its own head pose between 07 and 09. For classification 02, the cyan part of
+the deformable bear was within 0.16 pixels of its cold-start image centroid
+after switching from 01. The reusable GPU reset regression also passed all
+thirty layouts. The smoke test used temporary one-step budgets and exercised no
+policy inference. The existing optional fingertip contact diagnostics reported
+partial geometry coverage.
+
+The focused and configuration CPU regression passed 142 tests with two optional
+USD tests skipped where `pxr` was unavailable. Commands are in the
+[test guide](../tests/README.md).

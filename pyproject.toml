@@ -28,8 +28,9 @@ dependencies = [
     "numpy>=2,<3; python_version == '3.12'",
     "gymnasium>=1.1.1",
     "opencv-python>=4.8.0; python_version < '3.12'",
-    # The Python 3.12 Isaac Sim stack supplies cv2 from NVIDIA's wheel.
-    "opencv-python-headless-noffmpeg; python_version == '3.12'",
+    # Camera previews need HighGUI. Lite installers select a single GUI provider:
+    # the pinned PyPI wheel for uv, or RoboStack-compatible py-opencv for Conda.
+    "opencv-python>=4.13.0,<4.15; python_version == '3.12'",
     "open3d>=0.18.0",
     "pyyaml>=6.0",
     "tqdm>=4.66",

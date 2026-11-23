@@ -1,0 +1,64 @@
+{
+  "name": "navy_towel",
+  "source": {
+    "path": "meshes/navy_towel.glb",
+    "sha256": "cf1d1b69233fd1ba859e866232fc1386be19028a3d93bad21a2f108b70a77ed6"
+  },
+  "source_transform": {
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1,
+    "surface": {
+      "method": "auto",
+      "max_skin_gap_m": 0.001,
+      "weld_seams": false
+    }
+  },
+  "deformable": {
+    "kind": "surface",
+    "default_variant": "dry",
+    "variants": {
+      "dry": {
+        "areal_density_kg_m2": 0.32,
+        "thickness_m": 0.002,
+        "youngs_modulus_pa": 1000000.0,
+        "poissons_ratio": 0.3,
+        "friction": 1.6,
+        "contact_offset_m": 0.003,
+        "rest_offset_m": 0.001,
+        "iterations": 32,
+        "self_collision": true,
+        "bend_stiffness_pa": 10000.0,
+        "tri_ke_pa": 500,
+        "tri_ka_pa": 500,
+        "edge_ke_nm": 0.35
+      },
+      "wet": {
+        "areal_density_kg_m2": 0.6,
+        "thickness_m": 0.002,
+        "youngs_modulus_pa": 1000000.0,
+        "poissons_ratio": 0.3,
+        "friction": 1.1,
+        "contact_offset_m": 0.003,
+        "rest_offset_m": 0.001,
+        "iterations": 32,
+        "self_collision": true,
+        "bend_stiffness_pa": 5000,
+        "tri_ke_pa": 500,
+        "tri_ka_pa": 500,
+        "edge_ke_nm": 0.16
+      }
+    }
+  }
+}

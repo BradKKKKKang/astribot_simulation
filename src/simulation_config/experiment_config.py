@@ -80,16 +80,23 @@ def _merge(base, override):
         # A new reference replaces the prior resource; never merge a descriptor
         # into an already expanded resource and retain its stale fields.
         result[key] = (_merge(result[key], value)
-                       if isinstance(result.get(key), dict) and isinstance(value, dict) and 'ref' not in value
+                       if isinstance(result.get(key), dict) and isinstance(value, dict) and 'ref' not in value and not (key == 'asset' and 'id' in value)
                        else copy.deepcopy(value))
     return result
 
 
-def _section(spec, directory, seen=(), *, scene_assets=False):
+def _section(spec, directory, seen=(), *, scene_assets=False, catalog_assets=False):
     if not isinstance(spec, dict):
         raise ValueError('experiment sections must be objects or explicit ref/overrides objects')
     if 'ref' not in spec:
         result = copy.deepcopy(spec)
+        if catalog_assets:
+            for obj in result.get('objects', {}).values():
+                asset = obj.get('asset', {})
+                if 'ref' in asset:
+                    if not isinstance(asset['ref'], str) or not asset['ref'] or '$' in asset['ref']:
+                        raise ValueError('asset ref must be a literal path')
+                    asset['ref'] = str((directory / asset['ref']).resolve())
         if scene_assets:
             from .scene_assets import expand_scene_assets
             result = expand_scene_assets(result, directory)
@@ -103,7 +110,10 @@ def _section(spec, directory, seen=(), *, scene_assets=False):
     override = spec.get('overrides', {})
     if not isinstance(override, dict):
         raise ValueError('profile overrides must be an object')
-    result = _merge(_section(read_config(path), path.parent, (*seen, path), scene_assets=scene_assets), override)
+    base = _section(read_config(path), path.parent, (*seen, path), scene_assets=scene_assets, catalog_assets=catalog_assets)
+    if catalog_assets:
+        override = _section(override, directory, catalog_assets=True)
+    result = _merge(base, override)
     if scene_assets:
         from .scene_assets import expand_scene_assets
         result = expand_scene_assets(result, directory)
@@ -259,7 +269,10 @@ def _placement_sections(sections):
 def _validate_evaluation_runtime(runtime):
     check_fields(runtime, {'simulation', 'evaluation'}, 'evaluation.runtime')
     simulation = runtime.get('simulation', {})
-    check_fields(simulation, {'dt', 'decimation', 'frame_skip', 'third_person_camera', 'physics_substeps'}, 'runtime.simulation')
+    check_fields(simulation, {'dt', 'decimation', 'frame_skip', 'third_person_camera', 'physics_substeps', 'physics_preset'}, 'runtime.simulation')
+    from .asset_catalog import PRESETS
+    if simulation.get('physics_preset', 'physx_xpbd') not in PRESETS:
+        raise ValueError('unsupported runtime.simulation.physics_preset')
     if 'third_person_camera' in simulation:
         camera = simulation['third_person_camera']
         check_fields(camera, {'eye', 'target', 'width', 'height', 'fps', 'output_path'}, 'third_person_camera')
@@ -293,6 +306,62 @@ def _validate_evaluation_runtime(runtime):
 def resolve_experiment(path, *, require_ready=True):
     path = Path(path).expanduser().resolve(strict=True)
     value = read_config(path)
+    if isinstance(value, dict) and value.get('kind') == 'fixed_layout_batch':
+        return _resolve_fixed_batch(path, value)
+    return _resolve_single_experiment(path, value, require_ready)
+
+
+def _fixed_scene_contract(sections):
+    """Properties shared by episodes that reuse one instantiated Isaac scene."""
+    scene = copy.deepcopy(sections['scene'])
+    for name, obj in scene['objects'].items():
+        if 'asset' in obj and obj['asset']['physics']['body_type'] != 'static':
+            del obj['placement']
+            del scene['frames'][name]  # Derived world pose of the movable object.
+    task = {k: v for k, v in sections['task'].items() if k != 'initial_pose'}
+    return (sections['robot'], sections['robot_placement'], scene, task,
+            sections['runtime']['simulation'], sections['runtime']['evaluation']['max_steps'])
+
+
+def _resolve_fixed_batch(path, manifest):
+    check_fields(manifest, {'kind', 'schema_version', 'name', 'members', 'output'}, 'fixed_layout_batch')
+    if manifest.get('schema_version') != 4 or not isinstance(manifest.get('members'), list) or not manifest['members']:
+        raise ValueError('fixed_layout_batch requires schema_version 4 and a nonempty member list')
+    check_fields(manifest['output'], {'root'}, 'fixed_layout_batch.output')
+    if not isinstance(manifest['output'].get('root'), str) or not manifest['output']['root']:
+        raise ValueError('fixed_layout_batch requires an output root for the summary')
+    members, layouts = [], []
+    for filename in manifest['members']:
+        member_path = (path.parent / filename).resolve(strict=True)
+        if Path(filename).name != filename or member_path.parent != path.parent:
+            raise ValueError('fixed batch members must be files in the manifest directory')
+        member = _resolve_single_experiment(member_path, read_config(member_path), True)
+        if member['kind'] != 'evaluation':
+            raise ValueError('fixed batch members must be evaluation experiments')
+        sections = member['sections']
+        evaluation = sections['runtime']['evaluation']
+        if (evaluation.get('episodes') != 1 or sections['task'].get('reset') is not None
+                or not sections['task'].get('initial_pose') or not sections['output'].get('root')):
+            raise ValueError(f'{filename} must define a single fixed episode with initial pose and output')
+        contract = _fixed_scene_contract(sections)
+        if not members:
+            shared = contract
+        elif contract != shared:
+            raise ValueError(f'{filename} changes the shared fixed batch scene, task or step budget')
+        members.append(member)
+        layouts.append({'name': sections['name'], 'fingerprint': fingerprint(sections), 'seed': evaluation['seed']})
+
+    batch = copy.deepcopy(members[0])
+    sections = batch['sections']
+    sections.update(name=manifest['name'], output=manifest['output'], layouts=layouts)
+    sections['runtime']['evaluation']['episodes'] = len(members)
+    for key in ('name', 'output', 'layouts', 'runtime'):
+        batch['fingerprints'][key] = fingerprint(sections[key])
+    batch['members'] = members
+    return batch
+
+
+def _resolve_single_experiment(path, value, require_ready):
     check_credentials(value)
     if not isinstance(value, dict):
         raise ValueError('experiment must be an object')
@@ -319,8 +388,12 @@ def resolve_experiment(path, *, require_ready=True):
         name = value['name']
         if not isinstance(name, str) or not name.strip() or Path(name).name != name or name in ('.', '..'):
             raise ValueError('experiment.name must be a nonempty directory name')
-        sections = {key: _section(value.get(key, {}), path.parent, scene_assets=key == 'scene')
+        sections = {key: _section(value.get(key, {}), path.parent, catalog_assets=key == 'scene')
                     for key in names if key != 'robot_placement' or key in value}
+        if kind == 'evaluation':
+            from .scene_assets import expand_scene_assets
+            preset = sections.get('runtime', {}).get('simulation', {}).get('physics_preset', 'physx_xpbd')
+            sections['scene'] = expand_scene_assets(sections['scene'], path.parent, preset=preset, published=True)
         sections['name'] = name
         check_credentials(sections)
         if 'robot_placement' in sections:
@@ -371,7 +444,7 @@ def resolve_experiment(path, *, require_ready=True):
             required = set(SECTIONS) - {'runtime', 'output'}
             if required - set(value):
                 raise ValueError(f'missing experiment sections: {sorted(required - set(value))}')
-            sections = {key: _section(value.get(key, {}), path.parent, scene_assets=key == 'scene') for key in SECTIONS}
+            sections = {key: _section(value.get(key, {}), path.parent) for key in SECTIONS}
         else:
             from .placement import validate_task_config
             validate_task_config(value, require_ready=require_ready, validate_identification=False)

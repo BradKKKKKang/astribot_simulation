@@ -519,7 +519,6 @@ def test_replay_lease_starts_with_measured_hold_and_clears_stale_reset():
                                 joint_torque_command=[2.], controller_mode=3)
     multi = SimpleNamespace(reset_flag=True, pose_tuple_list=['stale object reset'])
     env = SimpleNamespace(robot_dict={'arm': interface}, robot_joint_map={'arm': ['a']},
-                          _set_managed_camera_updates=lambda enabled: None,
                           multi_robot_ros_interface=multi, get_joint_positions=lambda names: [.25])
     namespace['set_managed_lease'](env, False)
     assert interface.joint_position_command == [.25]
@@ -635,29 +634,17 @@ def test_idle_never_renders_headless_and_gui_only_pumps_without_camera_updates()
     idle = _isaac_method('managed_idle')
     env = SimpleNamespace(render_mode='rgb_array', _managed_idle_deadline=0,
                           _managed_video_tick=lambda: None,
-                          sim=SimpleNamespace(render=lambda **kw: calls.append(kw),
-                                              RenderMode=SimpleNamespace(NO_RENDERING=0)))
+                          sim=SimpleNamespace(update_visualizers=lambda dt: calls.append(dt)))
     for _ in range(20):
         idle(env)
     assert calls == []
     env.render_mode = 'human'
     idle(env)
     idle(env)
-    assert calls == [{'mode': 0}]
-    modes = []
-    env.sim.set_render_mode = modes.append
-    env.sim.RenderMode.FULL_RENDERING = 2
-    toggle = _isaac_method('_set_managed_camera_updates')
-    toggle(env, True)
-    toggle(env, False)
-    assert modes == [2, 0]
-    env.render_mode = 'rgb_array'
-    toggle(env, True)
-    toggle(env, False)
-    assert modes == [2, 0]
+    assert calls == [0.0]
 
 
-def test_snapshot_reuses_model_jpegs_for_console_and_disables_rendering_on_error(monkeypatch):
+def test_snapshot_reuses_model_jpegs_for_console_and_stops_on_error(monkeypatch):
     import base64
     import sys
     import cv2
@@ -672,7 +659,6 @@ def test_snapshot_reuses_model_jpegs_for_console_and_disables_rendering_on_error
         camera_names=names, scene={name: SimpleNamespace(
             update=lambda *a, name=name, **kw: calls.append(('refresh', name, kw))) for name in names},
         sim=SimpleNamespace(render=lambda: calls.append('render')),
-        _set_managed_camera_updates=lambda enabled: calls.append(('enabled', enabled)),
         render_single_camera=lambda name: {'rgb_img': rgb},
         multi_robot_ros_interface=SimpleNamespace(get_timestamp=lambda: 1,
             publish_sdk_camera_jpeg=lambda name, payload, header: published.update({name: payload})))
@@ -680,8 +666,8 @@ def test_snapshot_reuses_model_jpegs_for_console_and_disables_rendering_on_error
     assert capture(env, capture_images=False)['images'] == {}
     assert not calls and not published
     result = capture(env, capture_images=True)
-    assert calls[0:2] == [('enabled', True), 'render']
-    assert calls[-1] == ('enabled', False)
+    assert calls[0] == 'render'
+    assert [call[1] for call in calls[1:]] == names
     for name in names:
         payload = base64.b64decode(result['images'][name]['data_base64'])
         assert payload == published[name]
@@ -691,7 +677,7 @@ def test_snapshot_reuses_model_jpegs_for_console_and_disables_rendering_on_error
     env.render_single_camera = lambda name: (_ for _ in ()).throw(RuntimeError('sensor failed'))
     with pytest.raises(RuntimeError, match='sensor failed'):
         capture(env, capture_images=True)
-    assert calls[-1] == ('enabled', False)
+    assert calls[-1][:2] == ('refresh', names[0])
     assert not published
 
     # An unavailable image must report the camera and shape, never publish a
@@ -701,7 +687,7 @@ def test_snapshot_reuses_model_jpegs_for_console_and_disables_rendering_on_error
             np.empty((0,), dtype=np.uint8) if name == missing else rgb)}
         with pytest.raises(RuntimeError, match=f'snapshot RGB unavailable: {missing}'):
             capture(env, capture_images=True)
-        assert calls[-1] == ('enabled', False)
+        assert calls[-1][:2] == ('refresh', missing)
         assert not published
 
 

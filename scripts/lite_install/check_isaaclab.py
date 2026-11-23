@@ -1,13 +1,15 @@
 """Check the installed Isaac wheels and local ROS type support without starting a node."""
 import sys
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
+import cv2
 import numpy as np
 import open3d
 import torch
 import tf_transformations
 from cv_bridge import CvBridge
-from isaaclab.app import AppLauncher
+from isaaclab.app import launch_simulation
 from packaging.version import Version
 from astribot_msgs.msg import RobotJointController, RobotJointState
 from astribot_msgs.srv import RawRequest
@@ -27,6 +29,24 @@ for name, expected in expected_versions.items():
     print(f"{name}: {installed}")
 assert torch.version.cuda == "13.0", torch.version.cuda
 assert Version(np.__version__).major == 2, np.__version__
+
+# Check compiled GUI support even on installation hosts without DISPLAY.
+for name in ("opencv-python-headless-noffmpeg", "opencv-python-headless",
+             "opencv-contrib-python-headless", "opencv-contrib-python"):
+    try:
+        installed = version(name)
+    except PackageNotFoundError:
+        continue
+    raise RuntimeError(f"Conflicting cv2 provider installed: {name} {installed}; rerun the lite installer")
+if (Path(sys.prefix) / "conda-meta").is_dir():
+    assert cv2.__version__ == "4.13.0", cv2.__version__
+else:
+    assert version("opencv-python") == "4.14.0.94", version("opencv-python")
+    assert cv2.__version__ == "4.14.0", cv2.__version__
+gui = next(line.strip() for line in cv2.getBuildInformation().splitlines()
+           if line.strip().startswith("GUI:"))
+assert gui.split(":", 1)[1].strip() not in ("", "NONE"), f"Camera viewer requires OpenCV GUI support: {gui}"
+print(f"OpenCV {cv2.__version__}: {gui}")
 
 bridge = CvBridge()
 rgb = np.array([[[1, 2, 3]]], dtype=np.uint8)

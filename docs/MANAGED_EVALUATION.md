@@ -29,12 +29,24 @@ camera reads and report writes. Heartbeat works independently of physics.
 `joint_names`, `dof`, `position_unit`: radians (`rad`) for torso/arms/head,
 `percent` for the two grippers, and `m,m,rad` for the fixed chassis.
 The fingerprint covers the resolved launch configuration, including output and
-initial pose. A changed configuration requires a new connection/run.
+initial pose. For a fixed layout batch it also covers the ordered list of member
+fingerprints. A changed configuration requires a new connection/run.
+
+The three `*_fixed/batch.json` experiments list their existing layout files in
+episode order. Each member supplies one fixed reset in the same instantiated
+scene. `describe.result.evaluation.layouts` contains one
+`{name, fingerprint, seed}` entry per episode. Episode 1 selects entry 0.
+The batch uses the first member to construct the scene and the selected member
+to restore joints, place movable objects and evaluate the episode on reset.
+Fixed reset advances one initialization physics tick to refresh camera mounts and
+deformable meshes, then restores the member's joint and object state with zero
+velocities. The first observation has `step_id=0` and `sim_time_s=0`.
 
 ## Operations
 
-- `reset`: step 0, episode starting at 1, `payload: {seed}`. Seed must equal
-  configured base seed plus episode ID minus one. The first reset starts a new
+- `reset`: step 0, episode starting at 1, `payload: {seed}`. Fixed batches
+  take the selected layout's seed. Other experiments use their configured base
+  seed plus episode ID minus one. The first reset starts a new
   run; subsequent resets require the preceding episode to be terminal. Robot
   root pose, joints, velocities, holding targets, objects and evaluator history
   reset together. Initial pose and task predicates come from the task config.
@@ -101,6 +113,11 @@ An uncertain execution error requires stopping the faulted run.
 Each terminal episode writes its own report and updates the batch summary
 immediately. Reports include owner/episode/config identity, seed, actual reset
 layout, environment steps, simulated duration, wall time, evidence and reason.
+In a fixed batch each snapshot, episode report and summary entry includes the
+selected `layout`. Episode reports and traces use each member's `output.root`.
+The batch manifest supplies the root for the run summary. A CLI `--output-dir`
+override places that summary under the supplied root and member outputs under
+its per-member-name subdirectories.
 Simulation never starts the next episode. GUI/application exit finalizes an
 active episode as aborted. Legacy Empty reset is ignored with a warning during
 an Eval lease; object reset returns an error and direct joint commands are

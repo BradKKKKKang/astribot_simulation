@@ -2,6 +2,24 @@
 import numpy as np
 
 
+def quat_wxyz_to_xyzw(quaternion):
+    return np.asarray(quaternion)[..., [1, 2, 3, 0]]
+
+
+def quat_xyzw_to_wxyz(quaternion):
+    return np.asarray(quaternion)[..., [3, 0, 1, 2]]
+
+
+def pose_to_isaac(pose):
+    """Astribot XYZ + WXYZ to Isaac Lab 3 XYZ + XYZW, including batches."""
+    return np.asarray(pose)[..., [0, 1, 2, 4, 5, 6, 3]]
+
+
+def pose_from_isaac(pose):
+    """Isaac Lab 3 link pose to Astribot XYZ + WXYZ, including batches."""
+    return np.asarray(pose)[..., [0, 1, 2, 6, 3, 4, 5]]
+
+
 def quaternion_multiply(a, b):
     """Hamilton product, both inputs wxyz."""
     w, x, y, z = a

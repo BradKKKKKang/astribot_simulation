@@ -3,6 +3,8 @@ import copy
 import math
 import re
 
+from .poses import quat_wxyz_to_xyzw
+
 CAMERA_BODIES = {'head_rgbd': 'astribot_head_link_2',
                  'left_wrist_rgbd': 'astribot_arm_left_link_7',
                  'right_wrist_rgbd': 'astribot_arm_right_link_7'}
@@ -99,7 +101,7 @@ def spawn_scene_environment(sim_utils, settings):
         background = scene['background']
         config = sim_utils.UsdFileCfg(usd_path=background['usd_path'])
         config.func('/World/scene_background', config, translation=tuple(background['position']),
-                    orientation=tuple(background['quaternion_wxyz']))
+                    orientation=tuple(quat_wxyz_to_xyzw(background['quaternion_wxyz'])))
 
 
 def camera_prim_path(name, body, robot_root=SUPPORTED_ROBOT_ROOT):

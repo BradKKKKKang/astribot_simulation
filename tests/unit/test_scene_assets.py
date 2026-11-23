@@ -133,16 +133,13 @@ def test_vertex_color_adjustment_preserves_alpha_geometry_and_cached_source(tmp_
 def test_material_override_is_written_to_usd_without_changing_geometry(tmp_path):
     Usd = pytest.importorskip('pxr.Usd')
     from pxr import UsdShade
-    from src.simulation_config.isaac_scene_objects import author_scene_object
+    from src.sim_assets_tools.usd_geometry import write_geometry
     asset = profile(tmp_path/'material.glb', static=True)
     asset['material'] = {'metallic': 0., 'roughness': .55}
-    validate_asset(asset)
-    scene = {'objects': {'vessel': {'asset': asset, 'placement': {
-        'frame': 'world', 'xy': [0, 0], 'grounding': 'geometry_min'}}}}
-    obj = resolve_scene_objects(scene)[0][0]
-    stage = Usd.Stage.CreateInMemory()
-    author_scene_object(stage, obj, tmp_path)
-    shader = UsdShade.Shader(stage.GetPrimAtPath('/World/SceneObjects/vessel/Materials/material_0/Surface'))
+    path = tmp_path/'material_geom.usd'
+    write_geometry(path, asset, 'none')
+    stage = Usd.Stage.Open(str(path))
+    shader = UsdShade.Shader(stage.GetPrimAtPath('/Asset/Materials/m_None_0/Surface'))
     assert shader.GetInput('metallic').Get() == 0.
     assert shader.GetInput('roughness').Get() == pytest.approx(.55)
     assert tuple(shader.GetInput('diffuseColor').Get()) == (1., 1., 1.)
@@ -478,11 +475,11 @@ def test_usd_authoring_independent_bodies_and_open_vessel_collision(tmp_path):
     Usd = pytest.importorskip('pxr.Usd')
     PhysxSchema = pytest.importorskip('pxr.PhysxSchema')
     from pxr import UsdGeom, UsdPhysics
-    from src.simulation_config.isaac_scene_objects import author_scene_object
     stage = Usd.Stage.CreateInMemory()
     objects = resolve_scene_objects(real_scene())[0]
     for item in objects:
-        author_scene_object(stage,item,tmp_path)
+        prim = stage.DefinePrim('/World/SceneObjects/' + item['name'], 'Xform')
+        prim.GetReferences().AddReference(item['asset']['usd_path'])
     table = stage.GetPrimAtPath('/World/SceneObjects/table')
     pen = stage.GetPrimAtPath('/World/SceneObjects/pen')
     holder = stage.GetPrimAtPath('/World/SceneObjects/penholder')
@@ -493,17 +490,17 @@ def test_usd_authoring_independent_bodies_and_open_vessel_collision(tmp_path):
     assert UsdPhysics.MeshCollisionAPI(collision).GetApproximationAttr().Get() == 'sdf'
     assert PhysxSchema.PhysxSDFMeshCollisionAPI(collision).GetSdfResolutionAttr().Get() == 256
     # Collision topology is the original vessel, without a generated cap/hull.
-    source = next(o for o in objects if o['name']=='penholder')
-    count = sum(len(p['faces']) for p in transformed_primitives(source['asset']))
-    assert len(UsdGeom.Mesh(collision).GetFaceVertexCountsAttr().Get()) == count
-    assert list(tmp_path.glob('*.png'))
+    visual = UsdGeom.Mesh(holder.GetChild('Visual'))
+    assert len(UsdGeom.Mesh(collision).GetFaceVertexCountsAttr().Get()) == len(visual.GetFaceVertexCountsAttr().Get())
+    assert not list(tmp_path.iterdir())
 
 
 def test_reset_restores_pose_and_velocity():
     from src.simulation_config.isaac_scene_objects import reset_scene_objects
     state = np.arange(13,dtype=float).reshape(1,13)
     calls = []
-    body = SimpleNamespace(data=SimpleNamespace(default_root_state=SimpleNamespace(clone=lambda:state.copy())),
+    body = SimpleNamespace(data=SimpleNamespace(default_root_pose=SimpleNamespace(torch=state[:, :7]),
+        default_root_vel=SimpleNamespace(torch=state[:, 7:])),
         write_root_pose_to_sim=lambda value:calls.append(('pose',value.copy())),
         write_root_velocity_to_sim=lambda value:calls.append(('velocity',value.copy())),
         reset=lambda:calls.append(('reset',None)))
@@ -518,14 +515,15 @@ def test_sampled_reset_writes_selected_pose_and_zero_velocity_only():
     from src.simulation_config.isaac_scene_objects import reset_scene_objects
     state = torch.ones((1, 13))
     calls = []
-    body = SimpleNamespace(data=SimpleNamespace(default_root_state=state),
+    body = SimpleNamespace(data=SimpleNamespace(default_root_pose=SimpleNamespace(torch=state[:, :7]),
+        default_root_vel=SimpleNamespace(torch=state[:, 7:])),
         write_root_pose_to_sim=lambda value:calls.append(('pose',value.clone())),
         write_root_velocity_to_sim=lambda value:calls.append(('velocity',value.clone())),
         reset=lambda:calls.append(('reset',None)))
     pose = [.4, .2, .8, 1, 0, 0, 0]
     reset_scene_objects({'pen':body}, {'dynamic':{'pen':'pen','unselected':'absent'}},
                         sampled={'pen':{'pose_world':pose}})
-    assert calls[0][1][0].tolist() == pytest.approx(pose)
+    assert calls[0][1][0].tolist() == pytest.approx([.4, .2, .8, 0, 0, 0, 1])
     assert torch.count_nonzero(calls[1][1]) == 0
     assert calls[2][0] == 'reset'
     assert torch.equal(state, torch.ones((1, 13)))

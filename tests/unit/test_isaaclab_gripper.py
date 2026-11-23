@@ -37,7 +37,7 @@ def load_env_class(monkeypatch):
     stub('src.simu_utils.robot_ros_interface', MultiRobotRosInterface=object)
     base = load('_gripper_test_base', 'src/astribot_envs/astribot_base_env.py')
     monkeypatch.setitem(sys.modules, 'src.astribot_envs.astribot_base_env', base)
-    stub('isaaclab.app', AppLauncher=object)
+    stub('isaaclab.app', launch_simulation=object)
     module = load('_gripper_test_isaac', 'src/astribot_envs/astribot_isaaclab_env.py')
     return module.AstribotIsaacLabEnv
 
@@ -210,3 +210,52 @@ def test_profile_calibration_agrees_with_initial_pose_and_feedback(env, left_sca
             env.robot.data.joint_acc[0, idx] = direction * -7 * scale
             assert env.get_joint_velocity(name) == pytest.approx(12)
             assert env.get_joint_acceleration(name) == pytest.approx(-7)
+
+
+@pytest.mark.parametrize('headless', [False, True])
+@pytest.mark.parametrize('cameras', [False, True])
+def test_kit_launch_settings_and_lifetime(monkeypatch, headless, cameras):
+    import sys
+    from contextlib import contextmanager, nullcontext
+
+    globals_ = load_env_class(monkeypatch).__init__.__globals__
+    manager = globals_['IsaacLabAppManager']
+    events = []
+
+    @contextmanager
+    def launch(cfg, args):
+        assert cfg is None
+        assert args == dict(require_kit=True, visualizer=[] if headless else ['kit'],
+                            enable_cameras=cameras, width=640, height=480, device='cuda:1')
+        events.append('launch')
+        yield
+        events.append('close')
+
+    app = object()
+    omni = ModuleType('omni')
+    omni.kit = ModuleType('omni.kit')
+    omni.kit.app = SimpleNamespace(get_app=lambda: app)
+    for name, module in [('omni', omni), ('omni.kit', omni.kit), ('omni.kit.app', omni.kit.app)]:
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setitem(globals_, 'launch_simulation', launch)
+    monkeypatch.setattr(manager, '_suppress_output', staticmethod(nullcontext))
+    monkeypatch.setattr(manager, '_load_isaaclab_modules', lambda: events.append('modules'))
+    _, running = manager.get_or_create_app(headless, 640, 480, cameras, 'cuda:1')
+    assert running is app and events == ['launch', 'modules']
+    manager.release_app()
+    assert events == ['launch', 'modules', 'close']
+
+
+def test_isaac_pose_boundaries_preserve_distinct_quaternion_components(env):
+    import numpy as np
+    from src.simulation_config.poses import pose_to_isaac
+
+    quaternion = np.array([1., 2., 3., 4.]) / np.sqrt(30)
+    external = np.r_[[-.3, .4, .5], quaternion]
+    native = torch.tensor([-.3, .4, .5, *quaternion[1:], quaternion[0]])
+    np.testing.assert_allclose(pose_to_isaac(external), native.numpy())
+    env.robot.data.body_link_pose_w = SimpleNamespace(torch=native.reshape(1, 1, 7))
+    env.robot.data.root_link_pose_w = SimpleNamespace(torch=native.reshape(1, 7))
+    env.robot.find_bodies = lambda name: ([0], [name])
+    np.testing.assert_allclose(env.get_body_pose('wrist'), external)
+    np.testing.assert_allclose(env.get_chassis_pose(), external)

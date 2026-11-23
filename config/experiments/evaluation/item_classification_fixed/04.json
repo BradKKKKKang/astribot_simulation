@@ -117,7 +117,7 @@
         },
         "bear": {
           "asset": {
-            "ref": "../../../assets/wanjuxiong.json"
+            "id": "wanjuxiong"
           },
           "placement": {
             "frame": "table.tabletop",

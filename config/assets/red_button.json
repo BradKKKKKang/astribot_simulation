@@ -24,5 +24,13 @@
     "friction": 1.0,
     "restitution": 0,
     "mass": 0.1
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "units": {
+    "mass": "kg",
+    "friction": "1",
+    "restitution": "1"
   }
 }

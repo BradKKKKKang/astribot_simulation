@@ -49,6 +49,7 @@ def main(argv=None):
         data['mode'] = 'rgb_array'
     if args.no_cameras:
         data['camera_names'] = []
+        data.pop('third_person_camera', None)
     if args.check_config:
         print('Simulation configuration resolved; no ROS, SDK or simulator imported.')
         return data

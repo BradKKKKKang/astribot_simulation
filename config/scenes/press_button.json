@@ -37,7 +37,7 @@
           "support"
         ],
         "asset": {
-          "ref": "../assets/white_table.json"
+          "id": "white_table"
         },
         "scale": [
           0.8984236464407024,
@@ -65,7 +65,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/blue_button.json"
+          "id": "blue_button"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -89,7 +89,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/red_button.json"
+          "id": "red_button"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -113,7 +113,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/yellow_button.json"
+          "id": "yellow_button"
         },
         "placement": {
           "frame": "table.tabletop",

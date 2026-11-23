@@ -131,7 +131,7 @@ def test_live_cloth_sampler_uses_current_particles_and_reports_missing_view():
     assert sampler._sample_cloth(world_poses)['tshirt']['left']['rest_candidates']['both'] == 0
     # Both reset and completed-step trace records must carry the new evidence.
     body_names = list(world_poses)
-    data = SimpleNamespace(body_state_w=np.array([[world_poses[name] for name in body_names]]),
+    data = SimpleNamespace(body_link_pose_w=np.array([[world_poses[name] for name in body_names]])[..., [0, 1, 2, 4, 5, 6, 3]],
                            **{key: np.empty((1, 0)) for key in (
                                'joint_pos', 'joint_vel', 'joint_pos_target',
                                'joint_vel_target', 'applied_torque')})

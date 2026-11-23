@@ -16,7 +16,7 @@ def test_gravity_force_uses_dof_index_and_floating_base_offset(monkeypatch, fixe
     forces = torch.arange(10, dtype=torch.float32).reshape(1, -1)
     env.robot = SimpleNamespace(
         is_fixed_base=fixed_base,
-        root_physx_view=SimpleNamespace(get_gravity_compensation_forces=lambda: forces),
+        data=SimpleNamespace(gravity_compensation_forces=SimpleNamespace(torch=forces)),
     )
     assert env._torso_joint_1_gravity_effort().item() == expected_index
 
@@ -31,8 +31,8 @@ def test_feedforward_is_scaled_and_written_only_to_torso(monkeypatch, enabled, s
     env.joint_name_to_index = {'astribot_torso_joint_1': 1}
     env.controller_mode = []
     env.robot = SimpleNamespace(num_joints=3, is_fixed_base=True,
-                               root_physx_view=SimpleNamespace(
-                                   get_gravity_compensation_forces=lambda: torch.tensor([[0., 30., 0.]])))
+                               data=SimpleNamespace(gravity_compensation_forces=SimpleNamespace(
+                                   torch=torch.tensor([[0., 30., 0.]]))))
     env.robot.set_joint_position_target = lambda target: None
     writes = []
     env.robot.set_joint_effort_target = lambda target, joint_ids: writes.append((target.clone(), joint_ids))
@@ -58,17 +58,15 @@ def test_switching_trials_updates_physics_and_effort_diagnostics_only_for_torso(
     env = object.__new__(cls)
     env.device = 'cpu'
     env.joint_name_to_index = {'astribot_torso_joint_1': 2}
-    actuator = SimpleNamespace(**{key: torch.zeros((1, 1)) for key in
-                                 ('stiffness', 'damping', 'effort_limit', 'effort_limit_sim')})
     writes = []
-    env.robot = SimpleNamespace(actuators={'torso_joint_1_override': actuator})
+    env.robot = SimpleNamespace()
     for name in ('write_joint_stiffness_to_sim', 'write_joint_damping_to_sim',
                  'write_joint_effort_limit_to_sim', 'set_joint_effort_target'):
         setattr(env.robot, name, lambda value, joint_ids, name=name: writes.append((name, value.clone(), joint_ids)))
     env.configure_torso_joint_1({'stiffness': 3200, 'damping': 160, 'gravity_compensation_scale': 0.5})
-    assert actuator.stiffness.item() == 3200
-    assert actuator.damping.item() == 160
-    assert actuator.effort_limit.item() == actuator.effort_limit_sim.item() == 400
+    assert writes[0][1].item() == 3200
+    assert writes[1][1].item() == 160
+    assert writes[2][1].item() == 400
     assert all(ids == [2] for _, _, ids in writes)
     assert writes[-1][1].item() == 0  # Clear the previous trial's feedforward.
 
@@ -88,12 +86,14 @@ def test_three_torso_scales_use_one_force_snapshot_and_clear_disabled_joint(monk
     forces[0, 1 + offset] = -50
     forces[0, 2 + offset] = 80
     snapshots, writes = [], []
-    def gravity():
-        snapshots.append(True)
-        return forces
+    class GravityForces:
+        @property
+        def torch(self):
+            snapshots.append(True)
+            return forces
     env.robot = SimpleNamespace(
         num_joints=4, is_fixed_base=fixed_base,
-        root_physx_view=SimpleNamespace(get_gravity_compensation_forces=gravity),
+        data=SimpleNamespace(gravity_compensation_forces=GravityForces()),
         set_joint_position_target=lambda value: None,
         set_joint_effort_target=lambda value, joint_ids: writes.append((value.item(), joint_ids)),
     )
@@ -124,10 +124,8 @@ def test_gripper_trial_updates_all_six_signed_dofs_and_preserves_other_side(monk
     names = [f'astribot_gripper_{side}_joint_{suffix}'
              for side in ('left', 'right') for suffix in cls._GRIPPER_JOINT_DIRECTIONS]
     env.joint_name_to_index = {name: i for i, name in enumerate(names)}
-    actuator = SimpleNamespace(**{key: torch.zeros((1, 6)) for key in (
-        'stiffness', 'damping', 'effort_limit', 'effort_limit_sim', 'velocity_limit', 'velocity_limit_sim')})
     writes = []
-    env.robot = SimpleNamespace(actuators={'gripper_left_override': actuator})
+    env.robot = SimpleNamespace()
     for method in ('write_joint_stiffness_to_sim', 'write_joint_damping_to_sim',
                    'write_joint_effort_limit_to_sim', 'write_joint_velocity_limit_to_sim',
                    'set_joint_effort_target'):
@@ -135,11 +133,12 @@ def test_gripper_trial_updates_all_six_signed_dofs_and_preserves_other_side(monk
                 writes.append((method, value.clone(), joint_ids)))
     env.configure_joint_control('gripper_left_control', {'velocity_limit_sim': 16})
     assert all(ids == list(range(6)) and value.shape == (1, 6) for _, value, ids in writes)
-    assert actuator.velocity_limit_sim.tolist() == [[16] * 6]
-    assert actuator.velocity_limit.tolist() == [[16] * 6]
+    assert writes[-2][0] == "write_joint_velocity_limit_to_sim"
+    assert writes[-2][1].tolist() == [[16] * 6]
     assert writes[-1][1].count_nonzero() == 0
     env.configure_joint_control('gripper_left_control', {})
-    assert actuator.velocity_limit_sim.tolist() == [[1] * 6]  # No trial leakage.
+    assert writes[-2][0] == "write_joint_velocity_limit_to_sim"
+    assert writes[-2][1].tolist() == [[1] * 6]  # No trial leakage.
 
 
 def test_actuator_patterns_partition_torso_and_both_grippers(monkeypatch):
@@ -164,17 +163,15 @@ def test_arm_override_preserves_defaults_and_updates_only_selected_joint(monkeyp
     env = object.__new__(cls)
     env.device = 'cpu'
     env.joint_name_to_index = {'astribot_arm_left_joint_7': 13, 'astribot_arm_right_joint_7': 20}
-    actuator = SimpleNamespace(**{k: torch.zeros((1, 1)) for k in
-                                 ('stiffness', 'damping', 'effort_limit', 'effort_limit_sim')})
-    env.robot = SimpleNamespace(actuators={'arm_left_joint_7_override': actuator})
+    env.robot = SimpleNamespace()
     writes = []
     for method in ('write_joint_stiffness_to_sim', 'write_joint_damping_to_sim',
                    'write_joint_effort_limit_to_sim', 'set_joint_effort_target'):
         setattr(env.robot, method, lambda value, joint_ids: writes.append((value.clone(), joint_ids)))
     env.configure_joint_control('arm_left_joint_7_control', {'stiffness': 1200, 'damping': 60})
     assert all(ids == [13] for _, ids in writes)
-    assert actuator.stiffness.item() == 1200
-    assert actuator.damping.item() == 60
+    assert writes[0][0].item() == 1200
+    assert writes[1][0].item() == 60
 
 
 @pytest.mark.parametrize('name', ['head_joint_1', 'head_joint_2', 'torso_joint_4'])

@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 def capture(output):
     if os.environ.get('ROS_LOCALHOST_ONLY') != '1' or os.environ.get('ROS_DOMAIN_ID') != '198':
         raise RuntimeError('Capture requires localhost-only ROS domain 198')
+    from src.simulation_config.poses import pose_from_isaac, pose_to_isaac, quat_xyzw_to_wxyz
     from src.astribot_envs.astribot_envs_factory import AstribotEnvsFactory
     from src.simulation_config.experiment_config import resolve_experiment
     from src.simulation_config.scene_profile import build_experiment_simulation_config
@@ -44,7 +45,8 @@ def capture(output):
             for spec in data['scene_objects']:
                 if spec['name'] in env.scene_object_keys['dynamic']:
                     body = env.scene[env.scene_object_keys['dynamic'][spec['name']]]
-                    body.data.default_root_state[:, :7] = body.data.default_root_state.new_tensor(spec['pose_world'])
+                    pose = body.data.default_root_pose.torch
+                    pose[:] = pose.new_tensor(pose_to_isaac(spec['pose_world']))
             env.reset()
             for _ in range(12):
                 env.sim.render()
@@ -56,10 +58,10 @@ def capture(output):
                 raise RuntimeError('Failed to save render')
             records[path.stem] = {
                 'config_fingerprints': resolved['fingerprints'],
-                'objects': {n: env.scene[k].data.root_state_w[0, :7].cpu().tolist()
+                'objects': {n: pose_from_isaac(env.scene[k].data.root_link_pose_w.torch[0].cpu().numpy()).tolist()
                             for n, k in env.scene_object_keys['dynamic'].items()},
                 'camera': {'position': cam.data.pos_w[0].cpu().tolist(),
-                           'quaternion_wxyz_opencv': cam.data.quat_w_ros[0].cpu().tolist(),
+                           'quaternion_wxyz_opencv': quat_xyzw_to_wxyz(cam.data.quat_w_ros.torch[0].cpu().numpy()).tolist(),
                            'K': cam.data.intrinsic_matrices[0].cpu().tolist()},
                 'scene_specs': data['scene_objects'],
                 'boundary': 'normal reset; 12 render updates; no physics steps',
@@ -78,7 +80,7 @@ def capture(output):
 def report(output, photos):
     import cv2
     from src.simulation_config.glb_geometry import rotation_matrix
-    from src.simulation_config.scene_assets import transformed_primitives
+    from src.simulation_config.scene_assets import placement_vertices
     from src.simulation_config.experiment_config import resolve_experiment
     annotations = json.loads((CONFIGS / 'review/annotations.json').read_text())
     captures = {phase: json.loads((output / phase / 'capture.json').read_text())
@@ -126,8 +128,7 @@ def report(output, photos):
                 return pixels[:, :2] / pixels[:, 2:]
             pose = np.asarray(c['objects']['pen'])
             pen_spec = next(s for s in c['scene_specs'] if s['name'] == 'pen')
-            pen_vertices = np.concatenate([p['vertices'] for p in transformed_primitives(
-                pen_spec['asset'], pen_spec['scale'])])
+            pen_vertices = placement_vertices(pen_spec['asset'], pen_spec['scale'])
             endpoints = np.array([[0, 0, pen_vertices[:, 2].min()],
                                   [0, 0, pen_vertices[:, 2].max()]])
             tips = project(endpoints @ rotation_matrix(pose[3:]).T + pose[:3])
@@ -135,7 +136,7 @@ def report(output, photos):
             errors = [float(np.linalg.norm(tips[i] - normalize(point)))
                       for i, point in enumerate(observed) if point is not None]
             spec = next(s for s in c['scene_specs'] if s['name'] == 'penholder')
-            verts = np.concatenate([p['vertices'] for p in transformed_primitives(spec['asset'], spec['scale'])])
+            verts = placement_vertices(spec['asset'], spec['scale'])
             hp = np.asarray(c['objects']['penholder'])
             hpixels = project(verts @ rotation_matrix(hp[3:]).T + hp[:3])
             center = (hpixels.min(0) + hpixels.max(0)) / 2

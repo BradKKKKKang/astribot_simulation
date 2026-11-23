@@ -23,7 +23,7 @@
           "support"
         ],
         "asset": {
-          "ref": "../assets/white_table.json"
+          "id": "white_table"
         },
         "placement": {
           "frame": "world",
@@ -46,7 +46,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/red_markpen.json"
+          "id": "red_markpen"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -387,7 +387,7 @@
           "container"
         ],
         "asset": {
-          "ref": "../assets/yellow_penholder.json"
+          "id": "yellow_penholder"
         },
         "placement": {
           "frame": "table.tabletop",

@@ -33,8 +33,20 @@ install_isaaclab_wheels() {
     local uv_exe="$1" interpreter="$2"
     shift 2
     local overrides="https://raw.githubusercontent.com/isaac-sim/IsaacLab/v3.0.0/tools/wheel_builder/uv-overrides.txt"
+    local install_help
+    install_help="$("$uv_exe" pip install --help)"
+    [[ "$install_help" == *--excludes* ]] || {
+        echo "Update uv: the Isaac lite installer requires uv pip install --excludes support." >&2
+        return 1
+    }
+    # Upgrades must remove the old cv2 owner before restoring the GUI provider.
+    # Exclusions alone only affect resolution; they do not uninstall old wheels.
+    "$uv_exe" pip uninstall --python "$interpreter" \
+        opencv-python opencv-python-headless-noffmpeg opencv-python-headless \
+        opencv-contrib-python-headless opencv-contrib-python
     "$uv_exe" pip install --python "$interpreter" \
         'isaaclab[isaacsim]==3.0.0' 'isaacsim==6.2.0.0' \
+        --excludes "$SIM_ROOT/scripts/lite_install/isaaclab_excludes.txt" \
         --overrides "$overrides" --extra-index-url https://pypi.nvidia.com \
         --torch-backend cu130 --index-strategy unsafe-best-match \
         'transforms3d>=0.4.2' pytz pyyaml "$@"

@@ -20,6 +20,7 @@ for arg in "$@"; do
 Usage: bash scripts/lite_install/install_isaaclab.sh [--skip-system-deps] [--skip-submodules]
 Defaults: astribot_simu_il3, Python 3.12, Isaac Lab 3.0.0, Isaac Sim 6.2.0.0.
 Target: Ubuntu 22.04, ROS 2 Humble, CUDA 13.0 PyTorch wheels.
+Camera previews use Conda py-opencv 4.13.0 (Qt6), matching RoboStack cv_bridge.
 Override the Conda executable with IL_CONDA_EXE and the environment name with IL_ENV_NAME.
 IL_CONDA_CHANNEL selects conda-forge or a mirror of it. ROS packages come from robostack-humble.
 --skip-system-deps: install apt dependencies separately (ROS imports are still checked).
@@ -47,6 +48,7 @@ set +u
 eval "$("$IL_CONDA_EXE" shell.bash hook)"
 channels=(--override-channels --strict-channel-priority -c "$IL_CONDA_CHANNEL" -c robostack-humble)
 ros_packages=(python=3.12 'numpy>=2,<3' pip uv
+    'py-opencv=4.13.0=qt6_*'
     ros-humble-ros-base ros-humble-rclpy ros-humble-cv-bridge ros-humble-tf-transformations
     ros-humble-rosidl-default-generators colcon-common-extensions 'cmake<4' empy=3.3.4
     make c-compiler cxx-compiler)
@@ -78,7 +80,12 @@ export PIP_DISABLE_PIP_VERSION_CHECK=1
 export PIP_NO_INPUT=1
 
 prepare_isaaclab_assets
-install_isaaclab_wheels "$CONDA_PREFIX/bin/uv" "$CONDA_PREFIX/bin/python"
+# Keep the cv2 binding and native OpenCV libraries under Conda ownership.
+install_isaaclab_wheels "$CONDA_PREFIX/bin/uv" "$CONDA_PREFIX/bin/python" \
+    --excludes "$SIM_ROOT/scripts/lite_install/isaaclab_conda_excludes.txt"
+# Removing an old wheel can also remove files shared with Conda's binding.
+"$IL_CONDA_EXE" install -n "$IL_ENV_NAME" -y "${channels[@]}" \
+    --force-reinstall 'py-opencv=4.13.0=qt6_*'
 
 # Allow the interactive first-use license prompt before running checks on stdin.
 python -c 'from isaacsim import SimulationApp'

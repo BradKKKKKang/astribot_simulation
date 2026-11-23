@@ -1,0 +1,3 @@
+-r isaaclab_excludes.txt
+# RoboStack cv_bridge uses Conda's py-opencv/libopencv Qt6 build.
+opencv-python

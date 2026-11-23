@@ -18,7 +18,7 @@ def rotation_matrix(quaternion):
     return np.column_stack([rotate(quaternion, axis) for axis in np.eye(3)])
 
 
-def read_glb(path):
+def read_glb(path, *, root_transform=None):
     data = Path(path).read_bytes()
     if len(data) < 20 or struct.unpack_from('<4sII', data) != (b'glTF', 2, len(data)):
         raise ValueError('asset must be a valid GLB 2 file')
@@ -59,6 +59,7 @@ def read_glb(path):
         return values
 
     primitives = []
+    polylines = []
     nodes = document.get('nodes', [])
     def visit(index, parent, ancestors):
         if index in ancestors:
@@ -77,8 +78,9 @@ def read_glb(path):
         if 'mesh' in node:
             mesh = document['meshes'][node['mesh']]
             for primitive in mesh['primitives']:
-                if primitive.get('mode', 4) != 4 or primitive.get('targets') or primitive.get('extensions'):
-                    raise ValueError('scene assets require ordinary triangle primitives')
+                mode = primitive.get('mode', 4)
+                if mode not in (1, 3, 4) or primitive.get('targets') or primitive.get('extensions'):
+                    raise ValueError('scene assets require ordinary triangles or marked line primitives')
                 attributes = {name: accessor(value) for name, value in primitive['attributes'].items()}
                 vertices = attributes.pop('POSITION').astype(float)
                 vertices = vertices @ transform[:3, :3].T + transform[:3, 3]
@@ -86,7 +88,13 @@ def read_glb(path):
                     raise ValueError('asset geometry must contain finite vertices')
                 faces = (accessor(primitive['indices']).ravel() if 'indices' in primitive
                          else np.arange(len(vertices))).astype(np.int64)
-                if len(faces) % 3 or np.any(faces < 0) or np.any(faces >= len(vertices)):
+                if np.any(faces < 0) or np.any(faces >= len(vertices)):
+                    raise ValueError('invalid primitive indices')
+                if mode in (1, 3):
+                    edges = faces.reshape(-1, 2) if mode == 1 else np.column_stack((faces[:-1], faces[1:]))
+                    polylines.append({'node': node.get('name', str(index)), 'segments': vertices[edges]})
+                    continue
+                if len(faces) % 3:
                     raise ValueError('invalid triangle indices')
                 faces = faces.reshape((-1, 3))
                 if np.linalg.det(transform[:3, :3]) < 0:
@@ -102,8 +110,8 @@ def read_glb(path):
 
     scene = document.get('scene', 0)
     for index in document['scenes'][scene].get('nodes', []):
-        visit(index, np.eye(4), set())
+        visit(index, np.eye(4) if root_transform is None else root_transform, set())
     if not primitives:
         raise ValueError('asset has no triangle geometry')
     return {'sha256': hashlib.sha256(data).hexdigest(), 'primitives': primitives,
-            'document': document, 'binary': binary}
+            'document': document, 'binary': binary, 'polylines': polylines}

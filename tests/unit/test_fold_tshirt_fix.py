@@ -7,7 +7,7 @@ import pytest
 from src.simulation_config.experiment_config import resolve_experiment
 from src.simulation_config.glb_geometry import rotation_matrix
 from src.simulation_config.poses import compose_pose, rotate
-from src.simulation_config.scene_assets import transformed_primitives
+from src.simulation_config.scene_assets import placement_vertices
 from src.simulation_config.scene_profile import build_experiment_simulation_config
 
 
@@ -30,10 +30,9 @@ def test_fixed_garment_is_centered_flat_supported_and_collar_points_robot_right(
     np.testing.assert_allclose(center[:2], tabletop_pose[:2], atol=1e-4)
     clearance = shirt['bounds_world']['min'][2] - tabletop_pose[2]
     assert clearance == pytest.approx(.004)
-    assert clearance > shirt['asset']['physics']['cloth']['rest_offset']
+    assert clearance > shirt['asset']['material_config']['rest_offset_m']
     # Check the complete unfolded geometry against the actual support rectangle.
-    vertices = np.concatenate([part['vertices'] for part in
-                               transformed_primitives(shirt['asset'], shirt['scale'])])
+    vertices = placement_vertices(shirt['asset'], shirt['scale'])
     world = vertices @ rotation_matrix(shirt['pose_world'][3:]).T + shirt['pose_world'][:3]
     local = (world - tabletop_pose[:3]) @ rotation_matrix(tabletop_pose[3:])
     bounds = {key: np.array(surface['usable_bounds'][key]) * table['scale'][:2]

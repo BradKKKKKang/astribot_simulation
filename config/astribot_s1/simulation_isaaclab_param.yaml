@@ -1,5 +1,5 @@
     simulator_type: "IsaacLab"
-    # Isaac Lab 2.1.1 / Isaac Sim 4.5: synchronize GPU poses via Fabric.
+    # Isaac Lab 3.0 / Isaac Sim 6.2: synchronize GPU poses via Fabric.
     physics_device: "cuda:0"
     use_fabric: True
     # 100 Hz simulation time; one control update per physics step.

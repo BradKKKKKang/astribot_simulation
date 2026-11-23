@@ -7,7 +7,7 @@ import numpy as np
 from .experiment_config import check_fields
 from .glb_geometry import rotation_matrix
 from .poses import quaternion_multiply
-from .scene_assets import (resolve_scene_objects, transformed_primitives,
+from .scene_assets import (resolve_scene_objects, placement_vertices,
                            validate_reset_xy_bounds, validate_reset_xy_samples,
                            validate_reset_yaw_range_degrees)
 
@@ -67,7 +67,7 @@ def validate_task_reset(scene, reset):
     sample_counts = set()
     for name in names:
         obj = scene.get('objects', {}).get(name, {})
-        if obj.get('asset', {}).get('physics', {}).get('body_type') not in ('dynamic', 'deformable', 'cloth'):
+        if obj.get('asset', {}).get('physics', {}).get('body_type') not in ('dynamic', 'deformable', 'cloth', 'cable'):
             raise ValueError('task.reset objects must be dynamic or deformable scene assets')
         if obj.get('placement', {}).get('frame') != surface or obj['placement'].get('grounding') != 'geometry_min':
             raise ValueError('task.reset objects must use geometry_min on the selected surface')
@@ -124,7 +124,7 @@ def sample_task_objects(scene, reset, rng):
     for name, obj in scene['objects'].items():
         if obj.get('placement', {}).get('frame') != config['surface'] or 'asset' not in obj:
             continue
-        vertices = np.concatenate([p['vertices'] for p in transformed_primitives(obj['asset'], obj.get('scale', [1, 1, 1]))])
+        vertices = placement_vertices(obj['asset'], obj.get('scale', [1, 1, 1]))
         vertices = vertices @ rotation_matrix(obj['placement'].get('quaternion_wxyz', [1, 0, 0, 0])).T
         base_vertices[name] = vertices
         footprints[name] = (vertices[:, :2].min(0), vertices[:, :2].max(0))

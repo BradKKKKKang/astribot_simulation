@@ -51,6 +51,16 @@ def validate_managed_config(resolved, data):
     return data
 
 
+def _fixed_reset_options(member):
+    from src.simulation_config.scene_profile import build_experiment_simulation_config
+    config = build_experiment_simulation_config(member)
+    objects = {
+        obj['name']: {'pose_world': obj['pose_world']} for obj in config['scene_objects']
+        if obj['asset']['physics']['body_type'] != 'static'
+    }
+    return {'fixed_layout': {'joints': config['robot_profile']['initial_joint_positions'], 'objects': objects}}
+
+
 def _pairs(pairs):
     result = {}
     for key, value in pairs:
@@ -84,6 +94,11 @@ class ManagedEvaluation:
         self.sections = self.resolved['sections']
         self.config_fingerprint = fingerprint(self.sections)
         self.evaluation = copy.deepcopy(self.sections['runtime']['evaluation'])
+        self.members = self.resolved.get('members', [])
+        self.reset_options = [_fixed_reset_options(member) for member in self.members]
+        if self.members:
+            self.evaluation['layouts'] = self.sections['layouts']
+        self.layout = None
         self.parts = {part['name']: {'joint_names': part['feedback_joints'],
                                    'dof': len(part['feedback_joints']),
                                    'position_unit': 'percent' if 'gripper' in part['name'] else 'rad'}
@@ -255,9 +270,10 @@ class ManagedEvaluation:
                 raise ProtocolError('stale_identity', 'reset must follow the terminal episode')
             if request['episode_id'] > self.evaluation['episodes'] or request['step_id'] != 0:
                 raise ProtocolError('invalid_identity', 'reset exceeds episode budget or has nonzero step_id')
-            expected = self.evaluation['seed'] + request['episode_id'] - 1
+            index = request['episode_id'] - 1
+            expected = self.evaluation['layouts'][index]['seed'] if self.members else self.evaluation['seed'] + index
             if set(payload) != {'seed'} or type(payload['seed']) is not int or payload['seed'] != expected:
-                raise ProtocolError('invalid_seed', 'reset seed must be base seed + episode_id - 1')
+                raise ProtocolError('invalid_seed', 'reset seed differs from the configured episode seed')
             return
         cancelling_reset = (op == 'stop' and self.pending is not None and self.pending['op'] == 'reset'
                             and all(request[key] == self.pending[key] for key in IDENTITY))
@@ -314,14 +330,21 @@ class ManagedEvaluation:
                     self.terminal = {'done': False, 'reason': None}
                     self.snapshot = None
                     self.reset_layout = {}
-                    self.evaluator = OnlineEvaluator(self.resolved)
+                    index = self.episode_id - 1
+                    member = self.members[index] if self.members else self.resolved
+                    self.layout = self.sections['layouts'][index] if self.members else None
+                    self.evaluator = OnlineEvaluator(member)
                 env.set_managed_lease(True)
-                env.reset(seed=self.seed)
-                root = self.sections.get('output', {}).get('root')
+                if self.members:
+                    env.reset(seed=self.seed, options=self.reset_options[index])
+                else:
+                    env.reset(seed=self.seed)
+                root = self.evaluator.sections.get('output', {}).get('root')
                 if root:
                     self.trace = EpisodeTrace(root, self.run_id, self.episode_id, {
                         'config_fingerprint': self.config_fingerprint, 'seed': self.seed,
-                        'dt': .01, 'parts': self.parts, 'resolved_config': self.resolved,
+                        'dt': .01, 'parts': self.parts, 'resolved_config': member,
+                        **({'layout': self.layout} if self.members else {}),
                         'command_semantics': 'Atlas SDK joint commands received by simulation; not raw model actions',
                     })
                     if hasattr(env, 'managed_diagnostics_start'):
@@ -447,6 +470,8 @@ class ManagedEvaluation:
                     'sim_time_s': self.step_id * .01, 'joints': capture['joints'], 'images': encoded,
                     'reset_layout': copy.deepcopy(self.reset_layout),
                     'evaluation': copy.deepcopy(self.evaluator.result), 'terminal': copy.deepcopy(self.terminal)}
+        if self.layout is not None:
+            snapshot['layout'] = self.layout.copy()
         if self.trace:
             snapshot['diagnostic_artifacts'] = self.trace.artifacts
         with self.lock:
@@ -465,6 +490,8 @@ class ManagedEvaluation:
                       reset_layout=copy.deepcopy(self.reset_layout), config_fingerprint=self.config_fingerprint,
                       terminal=copy.deepcopy(self.terminal),
                       evidence_status=self.evaluator.result['status'] if self.evaluator.result else 'unknown')
+        if self.layout is not None:
+            report['layout'] = self.layout.copy()
         if error:
             report['error'] = error
         if self.trace:
@@ -493,15 +520,18 @@ class ManagedEvaluation:
         if not root:
             return
         # The owner ID is opaque and must never become an unvalidated path.
-        run_dir = Path(root).expanduser() / ('run-' + hashlib.sha256(self.run_id.encode()).hexdigest()[:24])
-        _write_json(run_dir / f'episode-{self.episode_id:06d}.json', report)
+        run_dir = Path('run-' + hashlib.sha256(self.run_id.encode()).hexdigest()[:24])
+        episode_root = Path(self.evaluator.sections['output']['root']).expanduser()
+        _write_json(episode_root / run_dir / f'episode-{self.episode_id:06d}.json', report)
         counts = {reason: sum(r['terminal']['reason'] == reason for r in self.records)
                   for reason in ('success', 'timeout', 'aborted', 'error')}
-        _write_json(run_dir / 'summary.json', {'schema_version': 1, 'run_id': self.run_id,
+        fields = ('episode_id', 'seed', 'steps', 'sim_time_s', 'wall_time_s', 'terminal', 'evidence_status')
+        if self.members:
+            fields += ('layout',)
+        _write_json(Path(root).expanduser() / run_dir / 'summary.json', {'schema_version': 1, 'run_id': self.run_id,
                     'config_fingerprint': self.config_fingerprint, 'evaluation': self.evaluation,
                     'completed_episodes': len(self.records), 'counts': counts,
-                    'episodes': [{key: r[key] for key in ('episode_id', 'seed', 'steps', 'sim_time_s',
-                                 'wall_time_s', 'terminal', 'evidence_status')} for r in self.records]})
+                    'episodes': [{key: r[key] for key in fields} for r in self.records]})
 
     def shutdown(self, env):
         """Finalize an interrupted episode before entrypoint closes Isaac."""

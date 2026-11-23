@@ -1,7 +1,7 @@
 {
   "name": "fold_tshirt",
   "source": {
-    "path": "/home/zihengkang/assets/fold_tshirt/fold_tshirt_cloth.glb",
+    "path": "/home/zihengkang/assets/fold_tshirt_cloth.glb",
     "sha256": "a71f9d8601440e78bdf2894f94af00ebc0e8f175789ec0f75eed9c9948dc6a5c",
     "description": "Metric sewn garment midsurface, 44,568 triangles. Render and simulate the same surface to avoid skinning artifacts."
   },
@@ -18,20 +18,32 @@
       1
     ]
   },
-  "physics": {
-    "body_type": "cloth",
-    "collision": "particle_cloth",
-    "mass": 0.18,
-    "friction": 2.0,
-    "cloth": {
-      "stretch_stiffness": 10000.0,
-      "shear_stiffness": 1000.0,
-      "bend_stiffness": 0.08,
-      "spring_damping": 0.02,
-      "velocity_damping": 0.005,
-      "rest_offset": 0.003,
-      "solver_iterations": 32,
-      "contact_offset": 0.006
+  "geometry": {
+    "meters_per_unit": 1,
+    "surface": {
+      "method": "midsurface",
+      "weld_seams": false
+    }
+  },
+  "deformable": {
+    "kind": "surface",
+    "default_variant": "dry",
+    "variants": {
+      "dry": {
+        "areal_density_kg_m2": 0.18,
+        "thickness_m": 0.002,
+        "youngs_modulus_pa": 1000000.0,
+        "poissons_ratio": 0.3,
+        "friction": 1.6,
+        "contact_offset_m": 0.003,
+        "rest_offset_m": 0.001,
+        "iterations": 32,
+        "self_collision": true,
+        "bend_stiffness_pa": 10000.0,
+        "tri_ke_pa": 500,
+        "tri_ka_pa": 500,
+        "edge_ke_nm": 0.02
+      }
     }
   }
 }

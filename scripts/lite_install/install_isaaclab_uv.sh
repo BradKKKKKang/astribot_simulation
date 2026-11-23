@@ -16,6 +16,7 @@ for arg in "$@"; do
             cat <<'HELP'
 Usage: bash scripts/lite_install/install_isaaclab_uv.sh [--env-only] [--skip-system-deps] [--skip-submodules]
 Install Python 3.12, Isaac Lab 3.0.0, Isaac Sim 6.2.0.0 and common simulation dependencies.
+Camera previews use opencv-python 4.14.0.94 with GUI support.
 IL_UV_ENV selects the virtualenv (default: .venv in the repository).
 IL_KIT_ROS_PREFIX selects the compiled Python 3.12 Astribot Kit ROS overlay (default: /opt/astribot-kit-ros).
 --env-only installs and checks the Python/ROS environment without fetching robot assets.
@@ -60,7 +61,8 @@ if [[ "$environment_only" == 0 || -d "$SIM_ROOT/astribot_msgs/msg" ]]; then
     done
 fi
 install_isaaclab_wheels uv "$venv/bin/python" -e "$SIM_ROOT" \
-    --constraints "$SIM_ROOT/scripts/lite_install/isaaclab_uv_constraints.txt"
+    --constraints "$SIM_ROOT/scripts/lite_install/isaaclab_uv_constraints.txt" \
+    --reinstall-package opencv-python
 
 # Materialize native ROS modules and libraries alongside the Python wheels.
 mkdir -p "$venv/share"
@@ -82,6 +84,7 @@ fi
     printf 'source %q || return 1\n' "$venv/bin/activate"
     printf 'export UV_PROJECT_ENVIRONMENT=%q UV_PYTHON=%q\n' "$venv" "$venv/bin/python"
     printf 'export UV_NO_SYNC=1\nunset ISAACLAB_PATH UV_PYTHON_PREFERENCE\n'
+    printf 'export UV_EXCLUDE=%q\n' "$SIM_ROOT/scripts/lite_install/isaaclab_excludes.txt"
     printf 'export ASTRIBOT_MSGS_INSTALL=%q ROS_VERSION=2\n' "$local_overlay"
     printf 'source %q\n' "$SIM_ROOT/env.sh"
 } > "$venv/activate-astribot.bash"

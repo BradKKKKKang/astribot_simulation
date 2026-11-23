@@ -15,6 +15,7 @@ import time
 import json
 import re
 import threading
+from contextlib import ExitStack
 import numpy as np
 from typing import Optional, Dict, List, TYPE_CHECKING
 
@@ -33,7 +34,9 @@ for logger_name in ["omni", "isaac", "carb", "omni.kit", "omni.isaac",
     logging.getLogger(logger_name).setLevel(logging.CRITICAL)
     logging.getLogger(logger_name).propagate = False
 
-from isaaclab.app import AppLauncher
+from isaaclab.app import launch_simulation
+
+from src.simulation_config.poses import pose_from_isaac, pose_to_isaac, quat_wxyz_to_xyzw
 
 from src.simu_utils.simu_common_tools import astribot_simu_log
 from src.astribot_envs.astribot_base_env import AstribotBaseEnv
@@ -90,7 +93,7 @@ class IsaacLabAppManager:
     @classmethod
     def get_or_create_app(
         cls, headless: bool = False, width: int = 1920, height: int = 1080,
-        enable_cameras: bool = False,
+        enable_cameras: bool = False, device: str | None = None, physics=None,
     ):
         if cls._instance is None:
             cls._instance = cls()
@@ -101,43 +104,34 @@ class IsaacLabAppManager:
                 # adds its bundled Pillow version to the import paths.
                 from PIL import Image  # noqa: F401
 
-            import argparse
-            parser = argparse.ArgumentParser()
-            AppLauncher.add_app_launcher_args(parser)
-
-            args_list = []
-            if headless:
-                args_list.append("--headless")
-            if enable_cameras:
-                args_list.append("--enable_cameras")
-
-            args = parser.parse_args(args_list)
-            # Isaac Sim 4.5: use synchronized rendering and let the Hydra
-            # scene delegate consume PhysX's Fabric transforms.
-            args.kit_args = (
-                "--/app/asyncRendering=false "
-                "--/rtx/hydra/readTransformsFromFabricInRenderDelegate=false "
-                "--/persistent/rtx/hydra/readTransformsFromFabricInRenderDelegate=false"
-            )
-            with cls._suppress_output():
-                cls._app_launcher = AppLauncher(args)
-                cls._simulation_app = cls._app_launcher.app
+            launch_args = {
+                "require_kit": True,
+                "visualizer": [] if headless else ["kit"],
+                "enable_cameras": enable_cameras,
+                "width": width,
+                "height": height,
+            }
+            if device:
+                launch_args["device"] = device
+            with ExitStack() as startup:
+                with cls._suppress_output():
+                    cls.physics = startup.enter_context(launch_simulation(physics, launch_args))
+                import omni.kit.app
+                cls._load_isaaclab_modules()
+                cls._simulation_app = omni.kit.app.get_app()
+                cls._app_launcher = startup.pop_all()
 
             try:
                 import carb
                 settings = carb.settings.get_settings()
-
-                if not headless:
-                    settings.set("/app/window/width", width)
-                    settings.set("/app/window/height", height)
 
                 settings.set("/app/log/outputStreamLevel", 40)
                 settings.set("/app/extensions/verboseLogging", False)
             except Exception:
                 pass
 
-            cls._load_isaaclab_modules()
-
+        if physics is not None and type(cls.physics) is not type(physics):
+            raise ValueError('The active launcher uses a different physics backend')
         cls._ref_count += 1
         return cls._app_launcher, cls._simulation_app
 
@@ -162,7 +156,7 @@ class IsaacLabAppManager:
             if cls._ref_count <= 0:
                 if cls._simulation_app is not None:
                     astribot_simu_log("Closing Isaac Lab simulation app...")
-                    cls._simulation_app.close()
+                    cls._app_launcher.close()
                 cls._app_launcher = None
                 cls._simulation_app = None
                 cls._modules_loaded = False
@@ -191,6 +185,12 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         astribot_simu_log("Initializing Isaac Lab environment...")
         self.scene_simulation = normalize_scene_simulation(param.get('scene_simulation'))
         self.scene_object_specs = param.get('scene_objects', [])
+        from src.simulation_config.physics_preset import physics_config
+        self.physics_preset = param.get('physics_preset', 'physx_xpbd')
+        self.physics_config = physics_config(self.physics_preset, self.scene_object_specs)
+        if self.physics_preset == 'newton_vbd':
+            from src.simulation_config.asset_catalog import newton_s1_layer
+            self.newton_collision_layer = newton_s1_layer(self.scene_object_specs)
         self.task_reset = param.get('task_reset')
         self.physics_substeps = int(param.get('physics_substeps',1))
         self.task_scene = param.get('task_scene')
@@ -250,7 +250,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         headless = (self.render_mode != "human")
         self.app_launcher, self.simulation_app = IsaacLabAppManager.get_or_create_app(
-            headless=headless,
+            headless=headless, physics=self.physics_config,
+            device=self.physics_device,
             width=self.width,
             height=self.height,
             enable_cameras=bool(self.camera_names or self.third_person_camera_cfg),
@@ -261,8 +262,6 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         self.setup_joint_mapping()
         self._managed_idle_deadline = 0.0
-        if param.get('managed_evaluation', False):
-            self._set_managed_camera_updates(False)
         if self.resolved_robot_placement is not None and self.node is not None:
             from std_msgs.msg import String
             self._placement_publisher = self.node.create_publisher(String, '/simulation/robot_placement', 10)
@@ -276,7 +275,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
     def setup_simulation_and_scene(self):
         import torch
         self.device = self.physics_device or ("cuda:0" if torch.cuda.is_available() else "cpu")
-        if any(spec['asset']['physics']['body_type'] == 'deformable' for spec in self.scene_object_specs):
+        if self.physics_preset == 'physx_xpbd' and any(s['asset']['kind'] != 'none' for s in self.scene_object_specs):
             if not str(self.device).startswith('cuda'):
                 raise ValueError('Deformable scene objects require GPU physics (cuda device)')
         if self.robot_placement_declaration is not None:
@@ -288,6 +287,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 RobotProfile(self.robot_profile_data), self.robot_placement_declaration)
 
         sim_cfg = SimulationCfg(
+            physics=self.physics_config,
             dt=self.dt / self.physics_substeps,
             render_interval=self.decimation,
             device=self.device,
@@ -369,6 +369,9 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 self.resolved_robot_placement['world_transform'])
 
         self.sim.reset()
+        if self.physics_preset == 'newton_vbd' and any(s['asset']['kind'] == 'cable' for s in self.scene_object_specs):
+            from src.simulation_config.physics_preset import cable_scene_gravity
+            self._cable_scene_gravity = cable_scene_gravity(self.robot)
         self._restore_initial_state()
         if self.third_person_camera_cfg:
             eye = torch.tensor(
@@ -465,7 +468,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         import cv2
 
-        current_sim_time = float(self.sim.current_time)
+        current_sim_time = self.sim.get_physics_step_count() * self.sim.get_physics_dt()
         with self._video_lock:
             if self._video_start_requested and self._video_writer is None:
                 output_path = os.path.abspath(self.third_person_camera_cfg["output_path"])
@@ -557,6 +560,10 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 ),
             )
 
+        if getattr(self, 'physics_preset', None) == 'newton_vbd' and is_usd:
+            from src.simulation_config.physics_preset import spawn_newton_s1
+            spawn_cfg = sim_utils.UsdFileCfg(usd_path=self.model_path, func=spawn_newton_s1)
+            spawn_cfg.newton_collision_layer = self.newton_collision_layer
         from isaaclab.actuators import ImplicitActuatorCfg
 
         # All model joints now have disjoint groups, including head and torso 4.
@@ -567,10 +574,9 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             actuators_cfg[name.replace('_control', '_override')] = ImplicitActuatorCfg(
                 joint_names_expr=[f'^{pattern}$'],
                 stiffness=settings['stiffness'], damping=settings['damping'],
-                effort_limit_sim=settings['effort_limit'],
-                # In Isaac Lab 2.1, velocity_limit is ignored by implicit drives.
+                joint_effort_limit=settings['effort_limit'],
                 # None preserves authored USD limits for angular joints.
-                velocity_limit_sim=settings.get('velocity_limit_sim'),
+                joint_velocity_limit=settings.get('velocity_limit_sim'),
             )
 
         placement = self.resolved_robot_placement
@@ -581,7 +587,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             spawn=spawn_cfg,
             init_state=ArticulationCfg.InitialStateCfg(
                 pos=tuple(spawn_pose[:3]),
-                rot=tuple(spawn_pose[3:]),
+                rot=tuple(quat_wxyz_to_xyzw(spawn_pose[3:])),
                 joint_pos=initial_joints,
                 joint_vel={".*": 0.0},
             ),
@@ -622,17 +628,12 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         values = self._validate_joint_control(name, settings)
         ids = [idx for joint, idx in self.joint_name_to_index.items()
                if re.fullmatch(self._CONTROL_PATTERNS[name], joint)]
-        actuator = self.robot.actuators[name.replace('_control', '_override')]
         for key, writer in (("stiffness", self.robot.write_joint_stiffness_to_sim),
                             ("damping", self.robot.write_joint_damping_to_sim),
                             ("effort_limit", self.robot.write_joint_effort_limit_to_sim)):
-            getattr(actuator, key).fill_(values[key])
             writer(torch.full((1, len(ids)), values[key], device=self.device), joint_ids=ids)
-        actuator.effort_limit_sim.fill_(values["effort_limit"])
         if 'velocity_limit_sim' in values:
             limit = values['velocity_limit_sim']
-            actuator.velocity_limit.fill_(limit)
-            actuator.velocity_limit_sim.fill_(limit)
             self.robot.write_joint_velocity_limit_to_sim(
                 torch.full((1, len(ids)), limit, device=self.device), joint_ids=ids)
         setattr(self, name, values)
@@ -652,7 +653,6 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
     def step(self, action: np.ndarray) -> tuple:
         # Replay keeps its existing live camera/video path.
-        self._set_managed_camera_updates(True)
         self.update_reset_flag()
 
         if not self.reset_flag:
@@ -673,7 +673,6 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                     self.scene.write_data_to_sim()
                     self.sim.step(render=False)
                     self.scene.update(dt=self.dt/self.physics_substeps)
-                self._sync_cloth_visuals()
                 if self.render_mode == 'human' or self.camera_names or self.third_person_camera_cfg:
                     self.sim.render()
 
@@ -694,7 +693,6 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         return observation, reward, terminated, False, info
 
     def set_managed_lease(self, enabled):
-        self._set_managed_camera_updates(False)
         # Fence legacy callbacks while transitioning ownership. Replay starts
         # before its SDK is constructed, so its first free step must hold the
         # measured boundary rather than an old Eval/reset command buffer.
@@ -788,34 +786,22 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         if self._video_stop_requested:
             self._capture_video_frame()
             return
-        now = float(self.sim.current_time)
+        now = self.sim.get_physics_step_count() * self.sim.get_physics_dt()
         due = self._video_writer is not None and now + 1e-8 >= self._video_next_capture_time
         if not self._video_start_requested and not due:
             return
-        self._set_managed_camera_updates(True)
-        try:
-            self.sim.render()
-            self.scene['third_person_camera'].update(0.0, force_recompute=True)
-            self._capture_video_frame()
-            if self._video_error:
-                raise RuntimeError(self._video_error)
-            import json
-            from pathlib import Path
-            path = Path(self.third_person_camera_cfg['output_path']).with_suffix('.frames.jsonl')
-            with path.open('a') as stream:
-                stream.write(json.dumps({'frame': self._video_frame_count - 1,
-                                         'physics_time_s': now,
-                                         'relative_time_s': now - self._video_start_sim_time}) + '\n')
-        finally:
-            self._set_managed_camera_updates(False)
-
-    def _set_managed_camera_updates(self, enabled):
-        # Keep Lab's render products/annotators alive. Toggling Hydra texture
-        # updates invalidates their RGB render vars in Isaac Sim 4.5.
-        # Headless idle never renders; GUI idle only pumps UI in NO_RENDERING.
-        if self.render_mode == 'human':
-            mode = self.sim.RenderMode.FULL_RENDERING if enabled else self.sim.RenderMode.NO_RENDERING
-            self.sim.set_render_mode(mode)
+        self.sim.render()
+        self.scene['third_person_camera'].update(0.0, force_recompute=True)
+        self._capture_video_frame()
+        if self._video_error:
+            raise RuntimeError(self._video_error)
+        import json
+        from pathlib import Path
+        path = Path(self.third_person_camera_cfg['output_path']).with_suffix('.frames.jsonl')
+        with path.open('a') as stream:
+            stream.write(json.dumps({'frame': self._video_frame_count - 1,
+                                     'physics_time_s': now,
+                                     'relative_time_s': now - self._video_start_sim_time}) + '\n')
 
     def managed_publish_feedback(self):
         """Publish measured joints only after a completed reset or physics step."""
@@ -827,8 +813,6 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
     def managed_snapshot(self, *, capture_images):
         """Capture cameras and joints at the same paused physics boundary."""
-        if capture_images and getattr(self,'scene_object_keys',{}).get('cloth'):
-            self._sync_cloth_visuals()
         import base64
         import cv2
         joints = {}
@@ -848,42 +832,38 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         if capture_images:
             # Rendering is allowed while physics is paused. Force sensor refresh,
             # including reset at the same simulation timestamp as the prior frame.
-            self._set_managed_camera_updates(True)
-            try:
-                self.sim.render()
-                for camera in self.camera_names:
-                    self.scene[camera].update(0.0, force_recompute=True)
-                    rgb = self.render_single_camera(camera)['rgb_img']
-                    if (rgb.ndim != 3 or min(rgb.shape[:2]) <= 0
-                            or rgb.shape[2] not in (3, 4)):
-                        raise RuntimeError(f'snapshot RGB unavailable: {camera}, shape={rgb.shape}')
-                    rgb = rgb[:, :, :3]
-                    ok, encoded = cv2.imencode('.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
-                    if not ok:
-                        raise RuntimeError('snapshot JPEG encoding failed: ' + camera)
-                    jpeg_payloads[camera] = encoded.tobytes()
-                    images[camera] = {'encoding': 'jpeg', 'data_base64': base64.b64encode(encoded).decode('ascii'),
-                                      'width': int(rgb.shape[1]), 'height': int(rgb.shape[0])}
-                # Console receives the same JPEG bytes as the model snapshot.
-                # Publishing is display-only and cannot trigger another render.
-                from std_msgs.msg import Header
-                header = Header(stamp=self.multi_robot_ros_interface.get_timestamp(), frame_id='simulation')
-                for camera, payload in jpeg_payloads.items():
-                    self.multi_robot_ros_interface.publish_sdk_camera_jpeg(
-                        camera, payload, header)
-            finally:
-                self._set_managed_camera_updates(False)
+            self.sim.render()
+            for camera in self.camera_names:
+                self.scene[camera].update(0.0, force_recompute=True)
+                rgb = self.render_single_camera(camera)['rgb_img']
+                if (rgb.ndim != 3 or min(rgb.shape[:2]) <= 0
+                        or rgb.shape[2] not in (3, 4)):
+                    raise RuntimeError(f'snapshot RGB unavailable: {camera}, shape={rgb.shape}')
+                rgb = rgb[:, :, :3]
+                ok, encoded = cv2.imencode('.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+                if not ok:
+                    raise RuntimeError('snapshot JPEG encoding failed: ' + camera)
+                jpeg_payloads[camera] = encoded.tobytes()
+                images[camera] = {'encoding': 'jpeg', 'data_base64': base64.b64encode(encoded).decode('ascii'),
+                                  'width': int(rgb.shape[1]), 'height': int(rgb.shape[0])}
+            # Console receives the same JPEG bytes as the model snapshot.
+            # Publishing is display-only and cannot trigger another render.
+            from std_msgs.msg import Header
+            header = Header(stamp=self.multi_robot_ros_interface.get_timestamp(), frame_id='simulation')
+            for camera, payload in jpeg_payloads.items():
+                self.multi_robot_ros_interface.publish_sdk_camera_jpeg(
+                    camera, payload, header)
         return {'joints': joints, 'images': images}
 
     def managed_idle(self):
-        """Keep GUI events responsive without sensor rendering or physics."""
+        """Pump the Kit viewport between managed steps without advancing physics."""
         self._managed_video_tick()
         if self.render_mode != 'human':
             return
         now = time.monotonic()
         if now >= self._managed_idle_deadline:
             self._managed_idle_deadline = now + 0.05
-            self.sim.render(mode=self.sim.RenderMode.NO_RENDERING)
+            self.sim.update_visualizers(0.0)
 
     def _apply_control(self):
         import torch
@@ -940,16 +920,17 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             scale = getattr(self, f'torso_joint_{i}_control', {}).get('gravity_compensation_scale', 0.0)
             effort = torch.zeros((1, 1), device=self.device)
             if self.gravity_compensation and scale:
+                local_gravity = getattr(self, '_cable_scene_gravity', None)
                 if forces is None:
-                    forces = self.robot.root_physx_view.get_gravity_compensation_forces()
-                force_idx = torso_idx + (0 if self.robot.is_fixed_base else 6)
+                    forces = local_gravity() if local_gravity else self.robot.data.gravity_compensation_forces.torch
+                force_idx = torso_idx + (0 if local_gravity or self.robot.is_fixed_base else 6)
                 effort[0, 0] = scale * forces[0, force_idx]
             self.robot.set_joint_effort_target(effort, joint_ids=[torso_idx])
 
     def _torso_joint_1_gravity_effort(self):
         """PhysX generalized effort opposing gravity; only the chosen DOF is applied."""
         idx = self.joint_name_to_index["astribot_torso_joint_1"]
-        forces = self.robot.root_physx_view.get_gravity_compensation_forces()
+        forces = self.robot.data.gravity_compensation_forces.torch
         if not self.robot.is_fixed_base:
             idx += 6
         return forces[0, idx]
@@ -994,8 +975,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         self.reset_generation = getattr(self, 'reset_generation', 0) + 1
 
         self.scene.reset()
-        self._restore_initial_state()
-        self._sync_cloth_visuals()
+        fixed_layout = (options or {}).get('fixed_layout')
+        self._restore_initial_state(fixed_layout=fixed_layout)
         self._publish_robot_placement()
 
         self.reset_flag = False
@@ -1005,25 +986,29 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         return observation, info
 
-    def _restore_initial_state(self):
+    def _restore_initial_state(self, *, fixed_layout=None):
         """Creation and reset consume the same resolved placement and joint pose."""
         if hasattr(self, 'joint_target_filter'):
             self.joint_target_filter.reset()
         if self.resolved_robot_placement is not None:
-            import torch
-            root = self.robot.data.default_root_state.clone()
-            root[:, :7] = torch.tensor(
-                self.resolved_robot_placement['articulation_root_pose_world'], device=self.device)
-            root[:, 7:] = 0.
-            self.robot.data.default_root_state.copy_(root)
-            self.robot.write_root_pose_to_sim(root[:, :7])
-            self.robot.write_root_velocity_to_sim(root[:, 7:])
-            joints = self.robot.data.default_joint_pos.clone()
-            velocity = self.robot.data.default_joint_vel.clone()
+            pose = self.robot.data.default_root_pose.torch
+            pose[:] = pose.new_tensor(pose_to_isaac(self.resolved_robot_placement['articulation_root_pose_world']))
+            velocity = self.robot.data.default_root_vel.torch
+            velocity.zero_()
+            self.robot.write_root_pose_to_sim(pose)
+            self.robot.write_root_velocity_to_sim(velocity)
+            joints = self.robot.data.default_joint_pos.torch
+            initial = self.resolved_robot_placement['initial_joint_positions']
+            if fixed_layout is not None:
+                initial = fixed_layout['joints']
+                joints = joints.new_tensor([[initial.get(name, 0.) for name in self.robot.data.joint_names]])
+            velocity = self.robot.data.default_joint_vel.torch.clone()
             velocity.zero_()
             self.robot.write_joint_state_to_sim(joints, velocity)
             self.robot.set_joint_position_target(joints)
-            initial = self.resolved_robot_placement['initial_joint_positions']
+            if fixed_layout is not None:
+                self.robot.set_joint_velocity_target(velocity)
+                self.robot.set_joint_effort_target(velocity)
             grippers = {item['part']: item for item in self.robot_profile_data['grippers'].values()}
             for part, interface in self.robot_dict.items():
                 values = [initial[name] for name in self.robot_joint_map[part]]
@@ -1037,14 +1022,25 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 interface.joint_torque_command = [0.] * len(values)
         from src.simulation_config.isaac_scene_objects import reset_scene_objects
         sampled = None
-        if self.task_reset is not None:
+        if fixed_layout is not None:
+            sampled = fixed_layout['objects']
+        elif self.task_reset is not None:
             from src.simulation_config.task_reset import sample_task_objects
             sampled = sample_task_objects(self.task_scene, self.task_reset, self.np_random)
         self.last_reset_layout = sampled
         reset_scene_objects(self.scene, self.scene_object_keys, sampled=sampled)
         self.scene.write_data_to_sim()
+        if fixed_layout is not None:
+            # A physics tick propagates the new camera mounts and deformable skins.
+            # Restore the exact placement and zero velocities before policy step 0.
+            self.sim.step(render=False)
+            self.scene.update(dt=self.dt / self.physics_substeps)
+            self.robot.write_joint_state_to_sim(joints, velocity)
+            reset_scene_objects(self.scene, self.scene_object_keys, sampled=sampled)
+            self.scene.write_data_to_sim()
         if self.resolved_robot_placement is not None:
-            self.sim.physics_sim_view.update_articulations_kinematic()
+            if getattr(self, 'physics_preset', 'physx_xpbd') == 'physx_xpbd':
+                self.sim.physics_sim_view.update_articulations_kinematic()
             self.sim.forward()
         self.scene.update(dt=self.dt)
         # Initialization physics is completed before managed step 0 is returned.
@@ -1053,28 +1049,25 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         grasp = reset_config.get('cloth_grasp')
         hold_steps = grasp['hold_steps'] if grasp else 0
         initialization_steps = hold_steps + reset_config.get('settle_steps', 0)
-        cloth = self.scene_object_keys.get('cloth', {})
-        from src.simulation_config.isaac_cloth_object import begin_cloth_grasp, release_cloth_grasp
-        try:
-            if grasp:
-                begin_cloth_grasp(cloth, grasp)
-            for step in range(initialization_steps):
-                if grasp and step == hold_steps:
-                    release_cloth_grasp(cloth)
-                self.robot.write_joint_state_to_sim(self.robot.data.default_joint_pos,
-                                                    self.robot.data.default_joint_vel*0)
-                self.robot.set_joint_position_target(self.robot.data.default_joint_pos)
-                for _ in range(self.physics_substeps):
-                    self.scene.write_data_to_sim()
-                    self.sim.step(render=False)
-                    self.scene.update(dt=self.dt/self.physics_substeps)
-        finally:
-            if grasp:
-                release_cloth_grasp(cloth)
+        if grasp:
+            from src.simulation_config.isaac_cloth_object import grasp_patch, hold_patch
+            body = self.scene[self.scene_object_keys['deformable'][grasp['object']]['key']]
+            patch = grasp_patch(body, grasp['radius_m'])
+        for step in range(initialization_steps):
+            self.robot.write_joint_state_to_sim(self.robot.data.default_joint_pos.torch,
+                                                self.robot.data.default_joint_vel.torch * 0)
+            self.robot.set_joint_position_target(self.robot.data.default_joint_pos.torch)
+            for _ in range(self.physics_substeps):
+                if step < hold_steps:
+                    hold_patch(body, patch)
+                self.scene.write_data_to_sim()
+                self.sim.step(render=False)
+                self.scene.update(dt=self.dt/self.physics_substeps)
         if initialization_steps:
-            self.robot.write_joint_state_to_sim(self.robot.data.default_joint_pos,
-                                                self.robot.data.default_joint_vel*0)
-            self.sim.physics_sim_view.update_articulations_kinematic()
+            self.robot.write_joint_state_to_sim(self.robot.data.default_joint_pos.torch,
+                                                self.robot.data.default_joint_vel.torch * 0)
+            if getattr(self, 'physics_preset', 'physx_xpbd') == 'physx_xpbd':
+                self.sim.physics_sim_view.update_articulations_kinematic()
             self.sim.forward()
             self.scene.update(dt=self.dt)
 
@@ -1086,7 +1079,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         indices, _ = self.robot.find_bodies(resolved['base_body'])
         if len(indices) != 1:
             raise ValueError('placement attestation requires a unique actual base body')
-        actual = self.robot.data.body_state_w[0, indices[0], :7].detach().cpu().tolist()
+        actual = pose_from_isaac(self.robot.data.body_link_pose_w.torch[0, indices[0]].cpu().numpy()).tolist()
         value = {'source': 'isaaclab.body_pose_w', 'observed_system_ns': time.time_ns(),
                  'base_body': resolved['base_body'], 'actual_base_pose_world': actual,
                  'declaration': resolved['declaration'],
@@ -1101,7 +1094,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             indices, _ = self.robot.find_bodies(self.robot_profile_data['base_body'])
             if len(indices) != 1:
                 raise ValueError('evaluation requires a unique actual robot base body')
-            base = self.robot.data.body_state_w[0, indices[0], :7].detach().cpu().numpy()
+            base = pose_from_isaac(self.robot.data.body_link_pose_w.torch[0, indices[0]].cpu().numpy())
             for value in objects.values():
                 value['pose_base'] = relative_pose(base, value['pose_world']).tolist()
         return {'objects': objects, 'events': [], 'observations': {}}
@@ -1157,13 +1150,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 self._video_writer = None
                 self._video_stopped.set()
         self.shutdown_async_camera_rendering()
-        # Disconnect Lab's timeline-stop callback before Kit closes the stage;
-        # otherwise it enters the paused render loop during application shutdown.
-        self.sim.clear_all_callbacks()
         self.sim.clear_instance()
         IsaacLabAppManager.release_app()
-        from src.simulation_config.isaac_scene_objects import close_scene_objects
-        close_scene_objects(self.scene_object_keys)
 
     def get_joint_position(self, joint_name: str) -> float:
         if joint_name not in self.joint_name_to_index:
@@ -1224,12 +1212,12 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
     def get_site_pose(self, site_name: str) -> np.ndarray:
         try:
-            link_idx = self.robot.find_bodies(site_name)[0][0]
-            pos = self.robot.data.body_pos_w[0, link_idx].cpu().numpy()
-            quat = self.robot.data.body_quat_w[0, link_idx].cpu().numpy()
-            return np.concatenate([pos, quat])
-        except Exception:
+            indices, _ = self.robot.find_bodies(site_name)
+        except ValueError:
+            indices = []
+        if len(indices) == 0:
             return np.array([0, 0, 0, 1, 0, 0, 0])
+        return pose_from_isaac(self.robot.data.body_link_pose_w.torch[0, indices[0]].cpu().numpy())
 
     def get_body_pose(self, body_name: str = None) -> np.ndarray:
         if body_name is None:
@@ -1238,9 +1226,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         return self.get_site_pose(body_name)
 
     def get_chassis_pose(self) -> np.ndarray:
-        pos = self.robot.data.root_pos_w[0].cpu().numpy()
-        quat = self.robot.data.root_quat_w[0].cpu().numpy()
-        return np.concatenate([pos, quat])
+        return pose_from_isaac(self.robot.data.root_link_pose_w.torch[0].cpu().numpy())
 
     def get_ft_sensor_data(self, robot_name: str) -> Optional[np.ndarray]:
         return None
@@ -1253,12 +1239,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
     def get_camera_image(self, camera_name: str = 'head_rgbd') -> Dict:
         return self.render_single_camera(camera_name)
 
-    def _sync_cloth_visuals(self):
-        from src.simulation_config.isaac_cloth_object import sync_cloth_visuals
-        sync_cloth_visuals(self.scene_object_keys.get('cloth',{}))
-
     def render_single_camera(self, camera_name):
-        self._sync_cloth_visuals()
         if camera_name == 'head':
             camera_name = 'head_rgbd'
         if camera_name not in self.camera_names:

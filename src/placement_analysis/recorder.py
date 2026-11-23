@@ -4,6 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
+from src.simulation_config.poses import pose_from_isaac
+
 from .events import (DetectorConfig, compose_pose, detect_presses, detect_transitions,
                      initial_phase_mask, motion_metrics, relative_pose)
 
@@ -46,14 +48,7 @@ class PlacementRecorder:
 
     def sample(self, timestamp):
         data = self.env.robot.data
-        # Isaac Lab 2.1 exposes body_link_pose_w; body_pos_w/body_quat_w are
-        # link-frame compatibility aliases in this repository's Lab version.
-        try:
-            tensor = data.body_link_pose_w
-        except AttributeError:
-            import torch
-            tensor = torch.cat((data.body_pos_w, data.body_quat_w), dim=-1)
-        poses = tensor[0].detach().cpu().numpy().astype(float, copy=True)
+        poses = pose_from_isaac(data.body_link_pose_w.torch[0].detach().cpu().numpy())
         joints = data.joint_pos[0].detach().cpu().numpy().astype(float, copy=True)
         opening = [self.env._gripper_joint_to_percent(
             f'astribot_gripper_{side}_joint_L1', joints[self.gripper_indices[side]])

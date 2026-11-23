@@ -3,40 +3,27 @@ import math
 
 import numpy as np
 
-from .isaac_scene_config import _fields
 from .glb_geometry import rotation_matrix
 
 
-def validate_deformable(physics, primitives):
-    cfg = physics.get('deformable', {})
-    positive = ('youngs_modulus', 'contact_offset')
-    nonnegative = ('elasticity_damping', 'vertex_velocity_damping', 'rest_offset')
-    integers = ('simulation_hexahedral_resolution', 'collision_simplification_remeshing_resolution',
-                'collision_simplification_target_triangle_count', 'solver_position_iteration_count')
-    required = {*positive, *nonnegative, *integers, 'poissons_ratio', 'core_nodes', 'self_collision'}
-    _fields(cfg, required, 'asset.physics.deformable')
-    if set(cfg) != required or physics['collision'] != 'tetrahedral':
-        raise ValueError('deformable body requires explicit material/meshing parameters and tetrahedral collision')
-    for name in (*positive, *nonnegative, 'poissons_ratio'):
-        value = cfg[name]
-        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-            raise ValueError(f'deformable.{name} must be finite and nonnegative')
-    if any(cfg[name] <= 0 for name in positive) or cfg['poissons_ratio'] >= .5:
-        raise ValueError('deformable modulus/contact offset must be positive; Poisson ratio must be below 0.5')
-    if cfg['rest_offset'] >= cfg['contact_offset']:
-        raise ValueError('deformable rest_offset must be below contact_offset')
-    for name in integers:
-        if type(cfg[name]) is not int or cfg[name] <= 0:
-            raise ValueError(f'deformable.{name} must be a positive integer')
-    if type(cfg['self_collision']) is not bool:
-        raise ValueError('deformable.self_collision must be boolean')
-    nodes = cfg['core_nodes']
-    available = {p['node'] for p in primitives}
-    if (not isinstance(nodes, list) or not nodes or any(not isinstance(n, str) for n in nodes)
-            or len(set(nodes)) != len(nodes) or not set(nodes) <= available):
-        raise ValueError('deformable.core_nodes must uniquely name existing GLB nodes')
-    if physics.get('restitution', 0) != 0:
-        raise ValueError('deformable restitution is unsupported; use elasticity damping')
+def validate_material(kind, values):
+    required = {'surface': {'areal_density_kg_m2', 'thickness_m', 'bend_stiffness_pa',
+                            'tri_ke_pa', 'tri_ka_pa', 'edge_ke_nm'},
+                'volume': {'density_kg_m3'}, 'cable': {'density_kg_m3', 'stretch_pa', 'bend_pa'}}[kind].copy()
+    if kind != 'cable':
+        required.update({'youngs_modulus_pa','poissons_ratio','friction','contact_offset_m','rest_offset_m',
+                         'iterations','self_collision'})
+    if set(values) != required:
+        raise ValueError(f'{kind} material fields differ: {set(values) ^ required}')
+    for key in required - {'self_collision'}:
+        if type(values[key]) not in (int, float) or not math.isfinite(values[key]) or values[key] < 0:
+            raise ValueError(f'invalid material value: {key}')
+    for key in required & {'density_kg_m3','thickness_m','areal_density_kg_m2','youngs_modulus_pa'}:
+        if values[key] == 0:
+            raise ValueError(f'{key} must be positive')
+    if kind != 'cable' and (values['poissons_ratio'] >= .5 or values['rest_offset_m'] >= values['contact_offset_m']
+            or type(values['iterations']) != int or values['iterations'] < 1 or type(values['self_collision']) != bool):
+        raise ValueError('invalid material offsets, Poisson ratio, iterations or self-collision')
 
 
 def tetrahedral_volume(points, indices):
@@ -48,9 +35,9 @@ def tetrahedral_volume(points, indices):
             or tets.min() < 0 or tets.max() >= len(points)):
         raise ValueError('deformable tetrahedral cooking produced invalid geometry')
     edges = (points[tets[:, 1:]] - points[tets[:, :1]])
-    volumes = np.abs(np.linalg.det(edges)) / 6
+    volumes = np.linalg.det(edges) / 6
     if np.any(volumes < 1e-15):
-        raise ValueError('deformable tetrahedral core contains degenerate elements')
+        raise ValueError('deformable tetrahedral core contains inverted or degenerate elements')
     rows = np.repeat(tets[:, 0], 3)
     cols = tets[:, 1:].ravel()
     graph = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(len(points), len(points)))

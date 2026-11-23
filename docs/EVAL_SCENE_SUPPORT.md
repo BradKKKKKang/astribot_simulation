@@ -10,18 +10,88 @@ python astribot_simulation_integrate.py \
 ```
 
 `penholder`, `item_classification`, `press_button` and `fold_tshirt` use the same
-launch path. Scene assets and their source digests must be available locally.
+launch path. Eval resolves scene asset IDs against the locally published USD manifest.
 Robot settings come from the selected robot profile; tasks override only their
 declared initial pose and runtime settings.
 
 ## Assets and observations
 
-Assets declare rigid bodies, volumetric deformables or particle cloth through
-`physics.body_type`. Deformables require a GPU physics device and explicit material
-and meshing parameters. Cloth requires a single sewn midsurface and explicit
-`particle_cloth` parameters. Rendered cloth vertices follow the physics state;
-capturing a managed observation does not advance physics. Deformable pose reports
-contain a fitted material frame and deformation residual, not a rigid-body pose.
+Build the catalog in the Isaac Lab 3.0 environment. The full build scans
+`/home/zihengkang/assets` and the mapped GLBs in `config/assets/*.json`.
+An unconfigured GLB uses glTF metres and Y-up and gets a geometry-only record.
+Profiles retain their explicit ID mapping, including `purple_plate` for `panzi.glb`.
+
+```bash
+python -m src.sim_assets_tools.build_usd
+python -m src.sim_assets_tools.build_usd --asset navy_towel --deformable surface
+python -m src.sim_assets_tools.build_usd --config config/assets/navy_towel.json \
+  --geometry /home/zihengkang/assets/usd/navy_towel_geom.usd --variant wet
+```
+
+The last command needs a baked geometry layer, its relative textures and a physics
+profile. A minimal physics profile contains `name` and either `deformable` or
+rigid `physics`. The command preserves the geometry and writes the selected
+variant for each supported preset. Single-asset builds also accept
+`--deformable none|cable|surface|volume`. Selecting `none` keeps the declared rigid
+physics. The full build reads the kind from each profile.
+
+For a read-only asset mount, build with `--output outputs/usd-catalog-staging`.
+On the machine with write access, run
+`python -m src.sim_assets_tools.build_usd --publish-from outputs/usd-catalog-staging`.
+The publisher verifies the copied USD and texture hashes before switching the
+catalog. The default output is `/home/zihengkang/assets/usd/`. The manifest,
+texture directory and named USDs there refer to one validated generation.
+Eval pins that generation when resolving an experiment. A failed build leaves
+existing readers and the previous manifest usable.
+
+`<id>_geom.usd` has a metric Z-up `/Asset` default prim. Source axis, node
+transforms, units and calibration scale are baked into vertices. Visuals, UVs,
+normals and materials live under that prim. Preprocessing stores simulation
+topology on `/Asset/Simulation` and rigid colliders under `/Asset/Collision`
+and, for tabletop panels, `/Asset/Supports`. Rigid assets keep the collision
+representation declared by the profile. The per-variant physics layer references
+the geometry by a relative path.
+
+- **Surface.** Configure `geometry.surface.method` as `auto`, `midsurface`,
+  `paired`, `single_side` or `voxel`. Reciprocal opposing skins need consistent
+  winding, gap, area coverage and narrow sidewalls. Use `nodes`, `face_indices`,
+  explicit `points_m` and `triangles`, or separately identified `walls` with
+  `stitches` for ambiguous topology. A projection-axis voxel fallback requires
+  an isolated wall and explicit `voxel_size_m`, `projection_axis` and
+  `max_skin_gap_m`. Each crossing must resolve a single pair. Openings and
+  independent folded sheets have their own material connectivity.
+- **Volume.** Select closed shells with `geometry.volume.nodes` and set
+  `cell_size_m`. The offline voxel union produces a face-connected tet mesh.
+  The geometry layer stores rest-space cell indices and barycentric weights for
+  the visual vertices. Smaller cells retain more surface detail.
+- **Cable.** Supply one ordered open `geometry.cable.centerline_m` in baked coordinates
+  or select a GLB line node with `geometry.cable.centerline_node`. Set
+  `diameter_m` for the visual and physical endpoints. The Newton layer uses linear BasisCurves.
+  Eval rejects a PhysX cable selection by asset ID before launching Isaac.
+
+Scene objects select `asset: {id: navy_towel, variant: dry}`. Change
+`runtime.simulation.physics_preset` between `physx_xpbd` and `newton_vbd` before
+launch. PhysX uses its native surface and volume implementation. Its scene-level
+rigid solver retains the Isaac Lab TGS/PGS setting. Newton couples S1 joint
+control in MJWarp to flexible assets in VBD. Native Newton particle friction
+is model-wide. A single material uses its configured coefficient. When several
+materials share the solver, it uses the smallest selected friction coefficient
+and the largest selected surface self-contact distance. Surface and volume state is nodal,
+and cable state is per segment. Rotation-dependent grounding and reset footprint
+use the convex hull vertices of the baked visual mesh. Declare extra flexible
+sizes as named scale triples in `geometry.sizes` before a build.
+
+Friction and Poisson ratios are dimensionless. Solver iterations are counts.
+Stiffness, size and density fields carry their units in the parameter names.
+Rigid profiles have a separate units map. The visual layer exports a
+UsdPreviewSurface network. glTF sheen and clearcoat-normal information is
+preserved on the material for renderers that support these additional inputs.
+
+The towel's dry and wet settings are simulation material presets. Areal density,
+thickness, stiffness, contact offsets and self-collision belong to the physics
+profile. Changing them preserves the geometry. See the
+[asset profile](../config/assets/navy_towel.json) and
+[eval example](../config/experiments/evaluation/navy_towel.yaml).
 
 Scenes can set `simulation.ambient_light_intensity`. Asset materials support a
 vertex-color matrix and glTF texture wrap modes. Optional `plumb_bob` calibration

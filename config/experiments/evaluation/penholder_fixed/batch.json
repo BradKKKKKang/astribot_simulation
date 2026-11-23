@@ -1,0 +1,20 @@
+{
+  "schema_version": 4,
+  "kind": "fixed_layout_batch",
+  "name": "penholder_fixed_batch",
+  "members": [
+    "01_20261103-154119.json",
+    "02_20261103-154116.json",
+    "03_20261103-154113.json",
+    "04_20261103-154110.json",
+    "05_20261103-154108.json",
+    "06_20261103-154105.json",
+    "07_20261103-154101.json",
+    "08_20261103-154055.json",
+    "09_20261103-154050.json",
+    "10_20261103-154047.json"
+  ],
+  "output": {
+    "root": "outputs/evaluation/penholder_fixed/batch"
+  }
+}

@@ -37,7 +37,7 @@
           "support"
         ],
         "asset": {
-          "ref": "../assets/white_table.json"
+          "id": "white_table"
         },
         "scale": [
           0.8571428571428571,
@@ -65,7 +65,7 @@
           "container"
         ],
         "asset": {
-          "ref": "../assets/lanzi.json"
+          "id": "lanzi"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -89,7 +89,7 @@
           "container"
         ],
         "asset": {
-          "ref": "../assets/purple_plate.json"
+          "id": "purple_plate"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -113,7 +113,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/jitui.json"
+          "id": "jitui"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -137,7 +137,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/baozi-elastic-001.json"
+          "id": "baozi-elastic-001"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -161,7 +161,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/mianbao.json"
+          "id": "mianbao"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -185,7 +185,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/wanjuxiong.json"
+          "id": "wanjuxiong"
         },
         "placement": {
           "frame": "table.tabletop",
@@ -209,7 +209,7 @@
           "handled_object"
         ],
         "asset": {
-          "ref": "../assets/wanjuzhu.json"
+          "id": "wanjuzhu"
         },
         "placement": {
           "frame": "table.tabletop",

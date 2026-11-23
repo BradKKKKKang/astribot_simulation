@@ -1,0 +1,6 @@
+# These distributions share cv2 with the GUI provider. Isaac Sim 6.2 requests
+# headless-noffmpeg, but Astribot's camera viewer requires HighGUI.
+opencv-python-headless-noffmpeg
+opencv-python-headless
+opencv-contrib-python-headless
+opencv-contrib-python

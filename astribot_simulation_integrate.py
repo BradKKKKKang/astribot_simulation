@@ -54,6 +54,8 @@ def main(argv=None):
     resolved = resolve_experiment(config)
     if resolved['kind'] != 'evaluation':
         raise ValueError('astribot_simulation_integrate.py requires an evaluation experiment')
+    if 'members' in resolved and not args.managed_evaluation:
+        parser.error('a fixed layout batch requires --managed-evaluation')
     sections = resolved['sections']
     if args.initial_pose_parquet is not None:
         from src.simulation_config.initial_pose import load_initial_pose
@@ -69,7 +71,15 @@ def main(argv=None):
         evaluation.pop('max_steps')
         resolved['fingerprints']['runtime'] = fingerprint(sections['runtime'])
     if args.output_dir is not None:
-        sections['output']['root'] = str(args.output_dir.expanduser().resolve())
+        directory = args.output_dir.expanduser().resolve()
+        for member, layout in zip(resolved.get('members', []), sections.get('layouts', [])):
+            member_sections = member['sections']
+            member_sections['output']['root'] = str(directory / member_sections['name'])
+            member['fingerprints']['output'] = fingerprint(member_sections['output'])
+            layout['fingerprint'] = fingerprint(member_sections)
+        if 'layouts' in sections:
+            resolved['fingerprints']['layouts'] = fingerprint(sections['layouts'])
+        sections['output']['root'] = str(directory)
         resolved['fingerprints']['output'] = fingerprint(sections['output'])
     data = build_experiment_simulation_config(resolved)
     if args.headless:

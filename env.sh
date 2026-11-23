@@ -9,6 +9,13 @@ else
     astribot_setup_shell=bash
 fi
 
+# A fresh shell can source this file directly after the uv lite installation.
+# The generated activation selects Python 3.12 and calls this file with ROS_VERSION=2.
+if [ -z "${ROS_VERSION:-}" ] && [ -f "$ASTRIBOT_SIMU_ROOT/.venv/activate-astribot.bash" ]; then
+    source "$ASTRIBOT_SIMU_ROOT/.venv/activate-astribot.bash"
+    return $?
+fi
+
 # Execute different commands based on ROS_VERSION
 if [ "${ROS_VERSION:-}" = "1" ]; then
     astribot_msgs_setup="$ASTRIBOT_SIMU_ROOT/astribot_msgs/build/devel/setup.$astribot_setup_shell"
@@ -61,4 +68,15 @@ case ":${PYTHONPATH:-}:" in
 esac
 export PYTHONPATH
 export PYTHONWARNINGS="ignore"
-export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-25}"
+if [ "${ROS_VERSION:-}" = 2 ]; then
+    export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-197}"
+    export ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}"
+    export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
+    if [ "$ROS_LOCALHOST_ONLY" = 1 ]; then
+        unset ROS_DISCOVERY_SERVER
+        export FASTRTPS_DEFAULT_PROFILES_FILE="$ASTRIBOT_SIMU_ROOT/config/ros2/loopback.xml"
+        export FASTDDS_DEFAULT_PROFILES_FILE="$FASTRTPS_DEFAULT_PROFILES_FILE"
+    fi
+else
+    export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-25}"
+fi

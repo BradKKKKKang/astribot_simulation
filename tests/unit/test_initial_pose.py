@@ -176,8 +176,9 @@ def test_reset_restores_imported_joint_state_and_hold_commands(dataset, monkeypa
     env.robot_dict = {part: SimpleNamespace(joint_position_command=[999.]) for part in env.robot_joint_map}
     q = torch.tensor([list(initial.values())])
     writes = []
-    env.robot = SimpleNamespace(data=SimpleNamespace(default_root_state=torch.zeros((1, 13)),
-        default_joint_pos=q, default_joint_vel=torch.zeros_like(q)),
+    env.robot = SimpleNamespace(data=SimpleNamespace(default_root_pose=SimpleNamespace(torch=torch.zeros((1, 7))),
+        default_root_vel=SimpleNamespace(torch=torch.zeros((1, 6))),
+        default_joint_pos=SimpleNamespace(torch=q), default_joint_vel=SimpleNamespace(torch=torch.zeros_like(q))),
         write_root_pose_to_sim=lambda *a: None, write_root_velocity_to_sim=lambda *a: None,
         write_joint_state_to_sim=lambda joints, velocities: writes.append(joints.clone()),
         set_joint_position_target=lambda joints: writes.append(joints.clone()))
