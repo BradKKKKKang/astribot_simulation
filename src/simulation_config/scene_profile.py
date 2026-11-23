@@ -105,12 +105,20 @@ def build_experiment_simulation_config(resolved):
             names.remove(name)
         resolutions.setdefault(name, {}).update({key: values[key] for key in ('width', 'height') if key in values})
         bodies[name] = values['body']
-    config.update(camera_names=names, camera_resolutions=resolutions, camera_bodies=bodies,
-                  robot_root_path=profile.root_path, scene_simulation=simulation)
     from .scene_assets import resolve_scene_objects, validate_scene_objects
     validate_scene_objects(scene)
     objects, frames = resolve_scene_objects(scene)
     config['scene_objects'] = objects
+    background = simulation.get('background', {})
+    if 'match_object' in background:
+        name = background.pop('match_object')
+        anchor = next((obj for obj in objects if obj['name'] == name), None)
+        if anchor is None or anchor['asset']['physics']['body_type'] != 'static':
+            raise ValueError(f'background.match_object requires a static scene object: {name}')
+        background.update(position=anchor['pose_world'][:3], quaternion_wxyz=anchor['pose_world'][3:],
+                          scale=anchor['scale'])
+    config.update(camera_names=names, camera_resolutions=resolutions, camera_bodies=bodies,
+                  robot_root_path=profile.root_path, scene_simulation=simulation)
     if sections.get('task', {}).get('reset') is not None:
         config['task_reset'] = copy.deepcopy(sections['task']['reset'])
         config['task_scene'] = copy.deepcopy(scene)

@@ -2,6 +2,30 @@
 
 本日志供agent记录工作内容。最新改动放在文档最前面。
 
+## 2026-11-23 Match the tabletop evaluation station to head-camera references
+
+Rigid and cloth tabletop evaluations share a table-mounted visual fixture. Its
+rails, posts, curtains and lights follow each support's fitted footprint and
+pose. The put-block-back fit uses the median of ten recorded table outlines
+and the existing pose-2 camera calibration. At 1280 × 720 the RMS distance
+from projected to annotated panel corners fell from 86.7 to 9.0 pixels.
+Rigid tasks use the synchronized S1 profile for single and batch resets.
+The towel uses Fabric and settles before its first downward-facing observation.
+
+In the cropped button-07 camera view, median sRGB in the same unobstructed
+panel patch was (186, 191, 192) in the photo, (176, 178, 177) in the old
+station and (187, 193, 194) in the updated station. The rear cloth patch was
+(14, 14, 14), (0, 0, 0) and (13, 14, 16), respectively. The new strip has an
+8-pixel median bright core versus 10 pixels in the photo at 907-pixel image
+width, using a threshold of 243 in every channel.
+
+All 84 bench configurations resolved, including 70 fixed layouts and their
+seven batches. The focused CPU tests passed 161 cases and skipped three
+optional dependency cases. Isaac Lab and PhysX rendered head and both wrist
+views for button 07, dish layout 00 and the unfolded towel on a localhost-only
+ROS domain. Local comparison images are under
+`outputs/evaluation/bench_alignment_20261123/`.
+
 ## 2026-11-23 Assign recorded starting poses to the four fixed YAML task sets
 
 Cap pen and hit the block use recorded pose 1. Swap food v2 and put block back inherit recorded pose 2 from the shared selector. The managed CLI configuration check passed for all forty synchronized episodes. The source digests, torso, arms, head and gripper commands were checked against frame 0 of the selected HDF5 files. All nine fixed-layout CPU regression cases passed. [Configuration details](EVAL_SCENE_SUPPORT.md#fixed-layouts-from-real-eval)

@@ -1,0 +1,286 @@
+#usda 1.0
+(
+    defaultPrim = "Bench"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+# In the white_table asset frame (+Y toward the robot). The table collider
+# supplies the contact surface at z=0.375. All geometry here is visual.
+def Xform "Bench"
+{
+    def Scope "Looks"
+    {
+        def Material "Panel"
+        {
+            token outputs:surface.connect = </Bench/Looks/Panel/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.63, 0.685, 0.70)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.068
+                token outputs:surface
+            }
+        }
+        def Material "Aluminium"
+        {
+            token outputs:surface.connect = </Bench/Looks/Aluminium/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.57, 0.6, 0.62)
+                float inputs:metallic = 0.4
+                float inputs:roughness = 0.23
+                token outputs:surface
+            }
+        }
+        def Material "Recess"
+        {
+            token outputs:surface.connect = </Bench/Looks/Recess/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.022, 0.024, 0.026)
+                float inputs:metallic = 0.22
+                float inputs:roughness = 0.52
+                token outputs:surface
+            }
+        }
+        def Material "Fabric"
+        {
+            token outputs:surface.connect = </Bench/Looks/Fabric/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.040, 0.040, 0.043)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.95
+                float inputs:ior = 1.08
+                token outputs:surface
+            }
+        }
+    }
+
+    # Thin finish within the existing support footprint. The 0.2 mm offset
+    # resolves coplanar depth without raising any object or adding collision.
+    def Mesh "PanelFinish" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Panel>
+        point3f[] points = [(-0.696, -0.349, 0.3752), (0.696, -0.349, 0.3752), (0.699, -0.346, 0.3752), (0.699, 0.346, 0.3752), (0.696, 0.349, 0.3752), (-0.696, 0.349, 0.3752), (-0.699, 0.346, 0.3752), (-0.699, -0.346, 0.3752)]
+        int[] faceVertexCounts = [8]
+        int[] faceVertexIndices = [0, 1, 2, 3, 4, 5, 6, 7]
+        uniform token subdivisionScheme = "none"
+    }
+
+    def Cube "NearRail" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Aluminium>
+        double size = 1
+        double3 xformOp:translate = (0, 0.36, 0.355)
+        float3 xformOp:scale = (1.44, 0.02, 0.04)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "FarRail" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Aluminium>
+        double size = 1
+        double3 xformOp:translate = (0, -0.36, 0.355)
+        float3 xformOp:scale = (1.44, 0.02, 0.04)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NearRailSlot" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Recess>
+        double size = 1
+        double3 xformOp:translate = (0, 0.3701, 0.356)
+        float3 xformOp:scale = (1.435, 0.001, 0.0065)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NearSupportLip" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Panel>
+        double size = 1
+        double3 xformOp:translate = (0, 0.362, 0.328)
+        float3 xformOp:scale = (1.435, 0.038, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NearRailGasket" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Recess>
+        double size = 1
+        double3 xformOp:translate = (0, 0.351, 0.3751)
+        float3 xformOp:scale = (1.4, 0.002, 0.001)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LeftRail" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Aluminium>
+        double size = 1
+        double3 xformOp:translate = (0.71, 0, 0.3585)
+        float3 xformOp:scale = (0.02, 0.7, 0.033)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LeftPost" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Aluminium>
+        double size = 1
+        double3 xformOp:translate = (0.711, -0.361, 0.805)
+        float3 xformOp:scale = (0.022, 0.022, 0.88)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "RightRail" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Aluminium>
+        double size = 1
+        double3 xformOp:translate = (-0.71, 0, 0.3585)
+        float3 xformOp:scale = (0.02, 0.7, 0.033)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "RightPost" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Aluminium>
+        double size = 1
+        double3 xformOp:translate = (-0.711, -0.361, 0.805)
+        float3 xformOp:scale = (0.022, 0.022, 0.88)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cylinder "NearLeftFastener" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Recess>
+        double radius = 0.008
+        double height = 0.003
+        double3 xformOp:translate = (0.64, 0.36, 0.376)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "NearRightFastener" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Recess>
+        double radius = 0.008
+        double height = 0.003
+        double3 xformOp:translate = (-0.64, 0.36, 0.376)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "FarLeftFastener" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Recess>
+        double radius = 0.008
+        double height = 0.003
+        double3 xformOp:translate = (0.35, -0.36, 0.376)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "FarRightFastener" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Recess>
+        double radius = 0.008
+        double height = 0.003
+        double3 xformOp:translate = (-0.35, -0.36, 0.376)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "RearCurtain" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Fabric>
+        uniform bool doubleSided = true
+        uniform token subdivisionScheme = "catmullClark"
+        token interpolateBoundary = "edgeAndCorner"
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 22, 21, 1, 2, 23, 22, 2, 3, 24, 23, 3, 4, 25, 24, 4, 5, 26, 25, 5, 6, 27, 26, 6, 7, 28, 27, 7, 8, 29, 28, 8, 9, 30, 29, 9, 10, 31, 30, 10, 11, 32, 31, 11, 12, 33, 32, 12, 13, 34, 33, 13, 14, 35, 34, 14, 15, 36, 35, 15, 16, 37, 36, 16, 17, 38, 37, 17, 18, 39, 38, 18, 19, 40, 39, 19, 20, 41, 40]
+        point3f[] points = [
+            (-0.78, -0.4, 0.18), (-0.702, -0.3835, 0.18), (-0.624, -0.4027, 0.18), (-0.546, -0.4079, 0.18),
+            (-0.468, -0.4098, 0.18), (-0.39, -0.382, 0.18), (-0.312, -0.3971, 0.18), (-0.234, -0.412, 0.18),
+            (-0.156, -0.4052, 0.18), (-0.078, -0.3932, 0.18), (0, -0.3852, 0.18), (0.078, -0.4159, 0.18),
+            (0.156, -0.4055, 0.18), (0.234, -0.3946, 0.18), (0.312, -0.3877, 0.18), (0.39, -0.4048, 0.18),
+            (0.468, -0.4169, 0.18), (0.546, -0.3893, 0.18), (0.624, -0.3926, 0.18), (0.702, -0.398, 0.18),
+            (0.78, -0.4172, 0.18), (-0.78, -0.3865, 1.3), (-0.702, -0.3915, 1.3), (-0.624, -0.4061, 1.3),
+            (-0.546, -0.4108, 1.3), (-0.468, -0.3991, 1.3), (-0.39, -0.381, 1.3), (-0.312, -0.4091, 1.3),
+            (-0.234, -0.4086, 1.3), (-0.156, -0.4023, 1.3), (-0.078, -0.385, 1.3), (0, -0.3976, 1.3),
+            (0.078, -0.4178, 1.3), (0.156, -0.3973, 1.3), (0.234, -0.3925, 1.3), (0.312, -0.39, 1.3),
+            (0.39, -0.4165, 1.3), (0.468, -0.4052, 1.3), (0.546, -0.3868, 1.3), (0.624, -0.3955, 1.3),
+            (0.702, -0.4054, 1.3), (0.78, -0.4157, 1.3)
+        ]
+    }
+
+    def Mesh "LeftCurtain" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Fabric>
+        uniform bool doubleSided = true
+        uniform token subdivisionScheme = "catmullClark"
+        token interpolateBoundary = "edgeAndCorner"
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 22, 21, 1, 2, 23, 22, 2, 3, 24, 23, 3, 4, 25, 24, 4, 5, 26, 25, 5, 6, 27, 26, 6, 7, 28, 27, 7, 8, 29, 28, 8, 9, 30, 29, 9, 10, 31, 30, 10, 11, 32, 31, 11, 12, 33, 32, 12, 13, 34, 33, 13, 14, 35, 34, 14, 15, 36, 35, 15, 16, 37, 36, 16, 17, 38, 37, 17, 18, 39, 38, 18, 19, 40, 39, 19, 20, 41, 40]
+        point3f[] points = [
+            (0.753, -0.42, 0.18), (0.7695, -0.377, 0.18), (0.7503, -0.334, 0.18), (0.7451, -0.291, 0.18),
+            (0.7432, -0.248, 0.18), (0.771, -0.205, 0.18), (0.7559, -0.162, 0.18), (0.741, -0.119, 0.18),
+            (0.7478, -0.076, 0.18), (0.7598, -0.033, 0.18), (0.7678, 0.01, 0.18), (0.7371, 0.053, 0.18),
+            (0.7475, 0.096, 0.18), (0.7584, 0.139, 0.18), (0.7653, 0.182, 0.18), (0.7482, 0.225, 0.18),
+            (0.7361, 0.268, 0.18), (0.7637, 0.311, 0.18), (0.7604, 0.354, 0.18), (0.755, 0.397, 0.18),
+            (0.7358, 0.44, 0.18), (0.7665, -0.42, 1.3), (0.7615, -0.377, 1.3), (0.7469, -0.334, 1.3),
+            (0.7422, -0.291, 1.3), (0.7539, -0.248, 1.3), (0.772, -0.205, 1.3), (0.7439, -0.162, 1.3),
+            (0.7444, -0.119, 1.3), (0.7507, -0.076, 1.3), (0.768, -0.033, 1.3), (0.7554, 0.01, 1.3),
+            (0.7352, 0.053, 1.3), (0.7557, 0.096, 1.3), (0.7605, 0.139, 1.3), (0.763, 0.182, 1.3),
+            (0.7365, 0.225, 1.3), (0.7478, 0.268, 1.3), (0.7662, 0.311, 1.3), (0.7575, 0.354, 1.3),
+            (0.7476, 0.397, 1.3), (0.7373, 0.44, 1.3)
+        ]
+    }
+
+    def Mesh "RightCurtain" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        rel material:binding = </Bench/Looks/Fabric>
+        uniform bool doubleSided = true
+        uniform token subdivisionScheme = "catmullClark"
+        token interpolateBoundary = "edgeAndCorner"
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 22, 21, 1, 2, 23, 22, 2, 3, 24, 23, 3, 4, 25, 24, 4, 5, 26, 25, 5, 6, 27, 26, 6, 7, 28, 27, 7, 8, 29, 28, 8, 9, 30, 29, 9, 10, 31, 30, 10, 11, 32, 31, 11, 12, 33, 32, 12, 13, 34, 33, 13, 14, 35, 34, 14, 15, 36, 35, 15, 16, 37, 36, 16, 17, 38, 37, 17, 18, 39, 38, 18, 19, 40, 39, 19, 20, 41, 40]
+        point3f[] points = [
+            (-0.753, -0.42, 0.18), (-0.7695, -0.377, 0.18), (-0.7503, -0.334, 0.18), (-0.7451, -0.291, 0.18),
+            (-0.7432, -0.248, 0.18), (-0.771, -0.205, 0.18), (-0.7559, -0.162, 0.18), (-0.741, -0.119, 0.18),
+            (-0.7478, -0.076, 0.18), (-0.7598, -0.033, 0.18), (-0.7678, 0.01, 0.18), (-0.7371, 0.053, 0.18),
+            (-0.7475, 0.096, 0.18), (-0.7584, 0.139, 0.18), (-0.7653, 0.182, 0.18), (-0.7482, 0.225, 0.18),
+            (-0.7361, 0.268, 0.18), (-0.7637, 0.311, 0.18), (-0.7604, 0.354, 0.18), (-0.755, 0.397, 0.18),
+            (-0.7358, 0.44, 0.18), (-0.7665, -0.42, 1.3), (-0.7615, -0.377, 1.3), (-0.7469, -0.334, 1.3),
+            (-0.7422, -0.291, 1.3), (-0.7539, -0.248, 1.3), (-0.772, -0.205, 1.3), (-0.7439, -0.162, 1.3),
+            (-0.7444, -0.119, 1.3), (-0.7507, -0.076, 1.3), (-0.768, -0.033, 1.3), (-0.7554, 0.01, 1.3),
+            (-0.7352, 0.053, 1.3), (-0.7557, 0.096, 1.3), (-0.7605, 0.139, 1.3), (-0.763, 0.182, 1.3),
+            (-0.7365, 0.225, 1.3), (-0.7478, 0.268, 1.3), (-0.7662, 0.311, 1.3), (-0.7575, 0.354, 1.3),
+            (-0.7476, 0.397, 1.3), (-0.7373, 0.44, 1.3)
+        ]
+    }
+
+    def RectLight "OverheadStrip"
+    {
+        color3f inputs:color = (0.99, 1, 1)
+        float inputs:width = 0.026
+        float inputs:height = 0.59
+        float inputs:intensity = 92000
+        float inputs:specular = 1
+        bool inputs:normalize = false
+        double3 xformOp:translate = (0.022, -0.102, 1.575)
+        float xformOp:rotateZ = 3.5
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+    }
+
+    def RectLight "SoftFill"
+    {
+        color3f inputs:color = (0.98, 0.99, 1)
+        float inputs:width = 0.98
+        float inputs:height = 0.48
+        float inputs:intensity = 6200
+        float inputs:specular = 0.015
+        bool inputs:normalize = false
+        double3 xformOp:translate = (0, 0.25, 1.65)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

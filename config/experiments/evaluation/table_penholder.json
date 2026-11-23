@@ -3,7 +3,7 @@
   "kind": "evaluation",
   "name": "table_penholder",
   "robot": {
-    "ref": "../../robots/astribot_s1.json"
+    "ref": "../../robots/astribot_s1_fixed_eval.yaml"
   },
   "robot_placement": {
     "frame": "world",

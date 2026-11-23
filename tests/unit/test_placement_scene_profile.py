@@ -114,6 +114,24 @@ def test_runtime_spawn_adapter_keeps_defaults_and_consumes_overrides():
                       {'translation':(1,2,3),'orientation':(0.,0.,0.,1.)})]
 
 
+def test_background_scale_reaches_usd_spawner():
+    calls = []
+    spawn_scene_environment(fake_sim_utils(calls), {
+        'background': {'usd_path': '/bench.usda', 'scale': [.9, .88, 1]},
+    })
+    assert calls[-1][2]['scale'] == (.9, .88, 1)
+
+
+def test_background_requires_a_static_anchor():
+    source = ROOT / 'config/experiments/evaluation/press_button_fixed/07.json'
+    resolved = resolve_experiment(source)
+    background = resolved['sections']['scene']['simulation']['background']
+    for name in ('missing', 'blue_button'):
+        background['match_object'] = name
+        with pytest.raises(ValueError, match='requires a static scene object'):
+            build_experiment_simulation_config(resolved)
+
+
 @pytest.mark.parametrize('value', [-1, True, float('nan'), float('inf'), '0.08', None])
 def test_invalid_ambient_light_rejected(value):
     with pytest.raises(ValueError, match='ambient_light_intensity'):

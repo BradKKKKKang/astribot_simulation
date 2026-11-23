@@ -72,11 +72,21 @@ def normalize_scene_simulation(value=None):
         result['cameras'][name] = {**camera, 'body': body, 'enabled': camera.get('enabled', True)}
     if 'background' in value:
         background = value['background']
-        _fields(background, {'usd_path', 'position', 'quaternion_wxyz'}, 'scene.background')
+        _fields(background, {'usd_path', 'match_object', 'position', 'quaternion_wxyz', 'scale'}, 'scene.background')
         if not isinstance(background.get('usd_path'), str) or not background['usd_path']:
             raise ValueError('background.usd_path must be a nonempty path')
-        position, quaternion = pose_fields(background, 'scene.background')
-        result['background'] = {**background, 'position': position, 'quaternion_wxyz': quaternion}
+        if 'match_object' in background:
+            name = background['match_object']
+            if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
+                raise ValueError('background.match_object requires an object name')
+            if set(background) & {'position', 'quaternion_wxyz', 'scale'}:
+                raise ValueError('background.match_object supplies the entire transform')
+            result['background'] = background
+        else:
+            position, quaternion = pose_fields(background, 'scene.background')
+            if 'scale' in background and min(vector(background['scale'], 3, 'background.scale')) <= 0:
+                raise ValueError('background.scale must be positive')
+            result['background'] = {**background, 'position': position, 'quaternion_wxyz': quaternion}
     return result
 
 
@@ -99,7 +109,10 @@ def spawn_scene_environment(sim_utils, settings):
         config.func('/World/light', config)
     if 'background' in scene:
         background = scene['background']
-        config = sim_utils.UsdFileCfg(usd_path=background['usd_path'])
+        if 'match_object' in background:
+            raise ValueError('resolve background.match_object against the experiment scene before spawning')
+        config = sim_utils.UsdFileCfg(usd_path=background['usd_path'],
+                                      **({'scale': tuple(background['scale'])} if 'scale' in background else {}))
         config.func('/World/scene_background', config, translation=tuple(background['position']),
                     orientation=tuple(quat_wxyz_to_xyzw(background['quaternion_wxyz'])))
 

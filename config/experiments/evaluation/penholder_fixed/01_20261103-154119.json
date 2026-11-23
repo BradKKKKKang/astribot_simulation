@@ -3,7 +3,7 @@
   "kind": "evaluation",
   "name": "penholder_fixed_01_20261103-154119",
   "robot": {
-    "ref": "../../../robots/astribot_s1.json"
+    "ref": "../../../robots/astribot_s1_fixed_eval.yaml"
   },
   "scene": {
     "ref": "../../../scenes/penholder.json",

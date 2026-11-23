@@ -48,6 +48,9 @@ overrides:
         grounding: geometry_min
         clearance: 0.001
     table:
+      # Fitted to the median panel corners of the ten head frames at recorded pose 2.
+      # The source panel is 1.40 x 0.70 m. Its fitted footprint is 1.242 x 0.598 m.
+      scale: [0.8871428571, 0.8542857143, 1]
       placement:
-        xy: [0.71576, 0.06837]
-        quaternion_wxyz: [0.6995614, 0.0, 0.0, 0.714572493]
+        xy: [0.62621, 0.03516]
+        quaternion_wxyz: [0.71405498, 0, 0, 0.70008963]

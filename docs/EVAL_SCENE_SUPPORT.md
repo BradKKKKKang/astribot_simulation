@@ -98,6 +98,34 @@ vertex-color matrix and glTF texture wrap modes. Optional `plumb_bob` calibratio
 stored on USD cameras is applied to RGB output; cameras without calibration retain
 their original pixels.
 
+## Evaluation bench
+
+Tabletop evaluations inherit [fixed_eval_table.yaml](../config/scenes/fixed_eval_table.yaml).
+The common white panel measures 1.24 × 0.62 m at a height of 0.75 m. Tasks with
+separate placement calibrations override the size and pose. The button panel,
+for example, uses its photo fit of 1.258 × 0.613 m. The put-block-back scene uses
+a 1.242 × 0.598 m panel fitted to the median corners of its ten recorded head
+frames with the pose-2 camera calibration. These widths and depths are
+single-view estimates. The height comes from the existing support model.
+
+The [bench USD](../config/scenes/backgrounds/eval_bench.usda) is authored in the
+white table asset's coordinates. Background `match_object: table` uses the
+static table's resolved position, orientation and XYZ scale. The glossy finish
+is 0.2 mm above the collision surface. Rails, posts and three fabric panels add
+no colliders. The near side is open to the robot. In this frame +X points left
+and +Y points toward the robot. The long axis of `OverheadStrip` runs roughly
+along Y. Adjust its width and position to tune the highlight, and `SoftFill`
+intensity for the diffuse exposure. Restart the simulation to reload the USD.
+
+Rigid tabletop evaluations use the S1 fixed-evaluation robot profile so Isaac
+publishes reset transforms to USD for the first paused camera frame. Cloth
+evaluations keep Fabric for rendering the deforming mesh. The navy towel
+starts unfolded with its long side along the table, the head pitched down,
+and eight settling steps before the first observation. A local alignment
+check uses the same head-camera crop and pose to compare the far table edge,
+an unobstructed panel patch, a rear curtain patch and the width of the central
+highlight. Camera exposure and white balance can differ across recordings.
+
 ## Reset and time
 
 Task initial poses can carry Parquet state-frame or HDF5 command-frame provenance.
@@ -151,7 +179,7 @@ python astribot_simulation_integrate.py --config config/experiments/evaluation/h
 python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml
 ```
 
-The four YAML sets use the common black enclosure, a white 1.24 × 0.62 m panel and a 0.75 m tabletop height. Width and depth are image-based estimates. The table fit used camera intrinsics, lens distortion, table edges and gripper landmarks. The selected initial joints determine the head and wrist views at reset. Object placements use meters in `table.tabletop`, with +X to the robot's left and +Y toward the robot.
+The four YAML sets use the [evaluation bench](#evaluation-bench). The table fit used camera intrinsics, lens distortion, table edges and gripper landmarks. The selected initial joints determine the head and wrist views at reset. Object placements use meters in `table.tabletop`, with +X to the robot's left and +Y toward the robot.
 
 Hit the block starts with two independently placed white covers and a green block. The operator briefly lifts both covers at the start of each recording. The hammer is under the image-left cover in episodes 0–4 and under the image-right cover in episodes 5–9. Each annotation includes the reveal frame, its registration to the reset image, the handle tip and the center of the hammer head. The cover is an open-bottom derivative of the published white box. The relative hammer and cover placement includes a clearance adjustment of up to 13 mm to fit within the modeled walls. The hammer rests on its head and handle.
 

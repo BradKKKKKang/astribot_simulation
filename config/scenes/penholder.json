@@ -1,30 +1,10 @@
 {
-  "ref": "astribot_lab.json",
+  "ref": "fixed_eval_table.yaml",
   "overrides": {
     "name": "penholder",
-    "simulation": {
-      "ground": {
-        "enabled": true,
-        "color": [0, 0, 0]
-      },
-      "light": {
-        "enabled": false
-      },
-      "background": {
-        "usd_path": "config/scenes/backgrounds/black_enclosure.usda",
-        "position": [0, 0, 0],
-        "quaternion_wxyz": [1, 0, 0, 0]
-      }
-    },
     "objects": {
       "table": {
-        "label": "White table",
-        "roles": [
-          "support"
-        ],
-        "asset": {
-          "id": "white_table"
-        },
+        "scale": [1, 1, 1],
         "placement": {
           "frame": "world",
           "xy": [

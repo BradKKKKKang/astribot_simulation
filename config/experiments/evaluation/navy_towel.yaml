@@ -9,20 +9,19 @@ robot_placement:
   yaw: 0
   grounding: geometry_min
 scene:
-  ref: ../../scenes/astribot_lab.json
+  ref: ../../scenes/fixed_eval_table.yaml
   overrides:
     name: navy_towel
     objects:
       table:
-        roles: [support]
-        asset: {id: white_table}
-        placement: {frame: world, xy: [0.62, 0], grounding: geometry_min}
+        placement: {xy: [0.62, 0]}
       towel:
         roles: [handled_object]
         asset: {id: navy_towel, variant: dry}
         placement:
           frame: table.tabletop
           xy: [0, 0]
+          # Lay the 1 m side of the unfolded towel along the long table axis.
           quaternion_wxyz: [0.7071067811865476, 0, 0, 0.7071067811865476]
           grounding: geometry_min
           clearance: 0.006
@@ -30,11 +29,13 @@ task:
   name: navy_towel
   instruction: 将毛巾放置于桌面。
   initial_pose:
-    joint_targets_rad: {astribot_head: [0, 0]}
+    # Downward head view of the station, estimated from the towel reference.
+    joint_targets_rad: {astribot_head: [0, 0.885]}
     gripper_percent: {left: 100, right: 100}
   reset:
     objects: [towel]
     placement: {type: uniform_on_surface, surface: table.tabletop}
+    settle_steps: 8
   success: {predicates: []}
 runtime:
   simulation: {physics_preset: physx_xpbd, dt: 0.01, physics_substeps: 4, frame_skip: 1}

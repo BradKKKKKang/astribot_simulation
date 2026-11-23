@@ -47,8 +47,11 @@ def test_fixed_real_eval_episodes(task, assets):
         assert sections['task']['reset'] is None
         assert sections['output']['root'] == f'outputs/evaluation/{folder.name}/{run}/{episode:02}'
         assert config['use_fabric'] is False
-        assert Path(config['scene_simulation']['background']['usd_path']).name == 'black_enclosure.usda'
         objects = {s['name']: s for s in config['scene_objects']}
+        background = config['scene_simulation']['background']
+        assert Path(background['usd_path']).name == 'eval_bench.usda'
+        assert background['position'] + background['quaternion_wxyz'] == objects['table']['pose_world']
+        assert background['scale'] == objects['table']['scale']
         assert {n: o['asset']['name'] for n, o in objects.items()} == {'table': 'white_table', **assets}
         assert objects['table']['bounds_world']['max'][2] == pytest.approx(.75)
         xy = {n: np.array(o['pose_world'][:2]) for n, o in objects.items()}
@@ -121,4 +124,11 @@ def test_photo_numbered_fixed_layouts_match_sync_episodes(task):
         assert recording['source'] == f'real_eval-{task}-pi05_sync-id_episode_abs_{episode}.hdf5'
         assert len(bytes.fromhex(recording['sha256_rgb24'])) == 32
         resolved = resolve_experiment(folder / row['config'])
-        validate_managed_config(resolved, build_experiment_simulation_config(resolved))
+        config = build_experiment_simulation_config(resolved)
+        validate_managed_config(resolved, config)
+        assert config['use_fabric'] is False
+        table = next(obj for obj in config['scene_objects'] if obj['name'] == 'table')
+        background = config['scene_simulation']['background']
+        assert Path(background['usd_path']).name == 'eval_bench.usda'
+        assert background['position'] + background['quaternion_wxyz'] == table['pose_world']
+        assert background['scale'] == table['scale']

@@ -8,9 +8,8 @@ overrides:
     light:
       enabled: false
     background:
-      usd_path: config/scenes/backgrounds/black_enclosure.usda
-      position: [0, 0, 0]
-      quaternion_wxyz: [1, 0, 0, 0]
+      usd_path: config/scenes/backgrounds/eval_bench.usda
+      match_object: table
   objects:
     table:
       label: White table
@@ -20,4 +19,6 @@ overrides:
       scale: [0.8857142857142858, 0.8857142857142858, 1]
       placement:
         frame: world
+        xy: [0.625, 0]
+        quaternion_wxyz: [0.7071067811865476, 0, 0, 0.7071067811865476]
         grounding: geometry_min
