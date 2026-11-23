@@ -54,25 +54,31 @@ rendering, policy performance or real hardware.
 
 ## Fixed layouts from Real Eval
 
-Each file reproduces one head-camera starting frame on the white table in the black enclosure. The two run directories retain the recording series and zero-based episode numbers. For example, `pi05-id/03.yaml` uses episode 3 of the corresponding `real_eval-<task>-pi05-id` series. The two series can have different layouts at the same index.
+All seven fixed task sets use episodes 0–9 of the `pi05_sync-id` recordings. The annotations identify the source HDF5 and the SHA-256 of the decoded 1280 × 720 RGB24 head frame at time zero. [Real Eval Records](http://10.11.13.76:8080/)
 
-| Task | pi05-id | pi05_sync-id | Source annotations |
-| --- | ---: | ---: | --- |
-| Cap pen | 00–10 | 00–09 | [Pen and cap](../config/experiments/evaluation/cap_pen_fixed/review/annotations.json) |
-| Swap food v2 | 00–13 | 00–09 | [Food centers and plate occupancy](../config/experiments/evaluation/swap_food_v2_fixed/review/annotations.json) |
-| Put block back | 00–10 | 00–09 | [Four dishes and the cylinder's starting dish](../config/experiments/evaluation/put_block_back_fixed/review/annotations.json) |
+| Task | Config for episode 0 | Source annotations |
+| --- | --- | --- |
+| Hit the block (`hammer_under_box_hit_cuboid`) | [00.yaml](../config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml) | [Both covers, green block and hammer reveal](../config/experiments/evaluation/hit_the_block_fixed/review/annotations.json) |
+| Cap pen | [00.yaml](../config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/00.yaml) | [Pen and cap](../config/experiments/evaluation/cap_pen_fixed/review/annotations.json) |
+| Swap food v2 | [00.yaml](../config/experiments/evaluation/swap_food_v2_fixed/pi05_sync-id/00.yaml) | [Food centers and plate occupancy](../config/experiments/evaluation/swap_food_v2_fixed/review/annotations.json) |
+| Put block back | [00.yaml](../config/experiments/evaluation/put_block_back_fixed/pi05_sync-id/00.yaml) | [Four dishes and the cylinder's starting dish](../config/experiments/evaluation/put_block_back_fixed/review/annotations.json) |
+| Penholder | [01_20261103-154119.json](../config/experiments/evaluation/penholder_fixed/01_20261103-154119.json) | [Photo and episode mapping](../config/experiments/evaluation/penholder_fixed/review/annotations.json) |
+| Press button | [01.json](../config/experiments/evaluation/press_button_fixed/01.json) | [Photo and episode mapping](../config/experiments/evaluation/press_button_fixed/review/annotations.json) |
+| Item classification | [01.json](../config/experiments/evaluation/item_classification_fixed/01.json) | [Photo and episode mapping](../config/experiments/evaluation/item_classification_fixed/review/annotations.json) |
 
-From the project environment, select a task, run directory and episode. Each experiment has its own output directory, one episode, a 6,500-step budget and fixed reset poses.
+The YAML sets use `pi05_sync-id/00.yaml` through `09.yaml`. The three photo-numbered sets use their original JSON entry points, where 01–10 correspond to episodes 0–9. Each photo annotation now includes the matching episode under `real_eval`. The matches use the colored button centers, pen and holder landmarks, and classification object positions. Classification 01 uses the projected centers of all seven objects in the existing scene.
+
+From the project environment, run one synchronized hammer placement as follows.
 
 ```bash
-python astribot_simulation_integrate.py --config config/experiments/evaluation/cap_pen_fixed/pi05-id/00.yaml --managed-evaluation --check-config
-python astribot_simulation_integrate.py --config config/experiments/evaluation/cap_pen_fixed/pi05-id/00.yaml
+python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml --managed-evaluation --check-config
+python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml
 ```
 
-The annotations identify the HDF5 recording and the SHA-256 of the decoded 1280 × 720 RGB24 head frame at time zero. They include the estimated tabletop corners in top-left, top-right, bottom-right, bottom-left order. The playback page supplies the head and wrist recordings. [Real Eval Records](http://10.11.13.76:8080/)
+The four YAML sets use the common black enclosure, a white 1.24 × 0.62 m panel and a 0.75 m tabletop height. Width and depth are image-based estimates. Camera intrinsics, lens distortion, table edges and gripper landmarks constrain the table position and estimated robot posture. Head angles vary by episode. Object placements use meters in `table.tabletop`, with +X to the robot's left and +Y toward the robot.
 
-Placements use a 1.24 × 0.62 m white panel and the existing 0.75 m tabletop height. Width and depth are image-based estimates. The fit uses the head camera intrinsics, lens distortion and the table edges, extending cropped near corners. Table XY and yaw and the common robot starting posture were fitted against each task's table edges and gripper landmarks. The head angles vary by episode. Positions are in meters in `table.tabletop`, with +X to the robot's left and +Y toward the robot. Object heights use the scaled USD geometry. In occupied dishes, a small extra clearance accounts for the interior floor. All task objects are movable rigid bodies.
+Hit the block starts with two independently placed white covers and a green block. The operator briefly lifts both covers at the start of each recording. The hammer is under the image-left cover in episodes 0–4 and under the image-right cover in episodes 5–9. Each annotation includes the reveal frame, its registration to the reset image, the handle tip and the center of the hammer head. The cover is an open-bottom derivative of the published white box. The relative hammer and cover placement includes a clearance adjustment of up to 13 mm to fit within the modeled walls. The hammer rests on its head and handle.
 
-For cap pen, the writing tip is local −X. Episode 0 uses a later head frame registered to the stationary table in each series. Episodes 4 and 7 use the visible shaft and the estimated 12.7 cm pen length to infer the occluded rear plug. For swap food, both food centers were marked independently, including offsets from the plate center. Food yaw retains the model default. For put block back, the four dishes have independent positions and headings and the cylinder starts upright. Some outlines are partially occluded. The photographs establish approximate layouts. Masses and contact parameters are simulation estimates.
+For cap pen, the local −X axis points toward the writing tip. Episode 0 uses a later registered head frame. Episodes 4 and 7 use the visible shaft and estimated 12.7 cm pen length to infer the occluded rear plug. For swap food, both food centers are independent, including offsets from the plate center. Food yaw uses the model default. For put block back, each dish has its own location and heading and the cylinder starts upright in its recorded blue dish.
 
-The eight props use physical layers referencing the existing geometry in the published USD catalog. On a fresh catalog, the normal asset build reads their profiles from `config/assets/`. The three fixed sets use USD transform updates for the first paused RGB observation. Their empty success predicate lists support placement and policy observation tests. Automated success scoring requires task criteria.
+Each YAML experiment uses fixed reset poses, one episode, a 6,500-step budget and USD transform updates for the first paused RGB observation. Its task has empty success predicates. These sets support placement and observation checks. Automated success scoring requires task criteria.

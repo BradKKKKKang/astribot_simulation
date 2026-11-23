@@ -171,7 +171,44 @@
     {
       "config": "01.json",
       "photo": null,
-      "objects": {}
+      "objects": {},
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_0.hdf5",
+        "episode": 0,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "a901b6d51943938128115c58724db84e74a3c5bd1be97cb6b85eac1a9a988be8",
+        "baseline_projected_centers_px": {
+          "steamer": [
+            439.2,
+            289.1
+          ],
+          "plate": [
+            802.5,
+            274.8
+          ],
+          "drumstick": [
+            170.7,
+            415.5
+          ],
+          "bun": [
+            378.5,
+            501.1
+          ],
+          "bread": [
+            722.5,
+            528.4
+          ],
+          "bear": [
+            907.2,
+            519.8
+          ],
+          "pig": [
+            1068.3,
+            538.4
+          ]
+        }
+      }
     },
     {
       "config": "02.json",
@@ -416,7 +453,14 @@
         30,
         1204,
         540
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_1.hdf5",
+        "episode": 1,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "c2f56f77889b6056f6b6a9cb613bcca450a193e15bff2e3dea313a579afa02ef"
+      }
     },
     {
       "config": "03.json",
@@ -661,7 +705,14 @@
         16,
         929,
         526
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_2.hdf5",
+        "episode": 2,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "d2f0c689ebef60ffca33eacf459231531577d9c5522f18ca3bc16e04333d611a"
+      }
     },
     {
       "config": "04.json",
@@ -906,7 +957,14 @@
         23,
         938,
         533
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_3.hdf5",
+        "episode": 3,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "330b0eb2f32fdd025aaad04c2782b44dd8878f0c684a16d0bfe93c326801354d"
+      }
     },
     {
       "config": "05.json",
@@ -1151,7 +1209,14 @@
         20,
         932,
         530
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_4.hdf5",
+        "episode": 4,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "ac61ad0a51ead502bc620aa8333bac8a346c29b75abaebbc09671d767e527b70"
+      }
     },
     {
       "config": "06.json",
@@ -1396,7 +1461,14 @@
         20,
         925,
         530
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_5.hdf5",
+        "episode": 5,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "65b7e02a64a62ee659569c87b43b939fe5dc1c86cf85a075eba19c235ffd37c2"
+      }
     },
     {
       "config": "07.json",
@@ -1641,7 +1713,14 @@
         9,
         922,
         519
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_6.hdf5",
+        "episode": 6,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "a4cdf0fd98ca29188d4f9a2fe96e1d9a650a3b9cc228d3362aae5a470cc58c13"
+      }
     },
     {
       "config": "08.json",
@@ -1886,7 +1965,14 @@
         15,
         923,
         525
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_7.hdf5",
+        "episode": 7,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "2c61bb1e42852e1de5c804c101466ebcd8e5bf5d86142e7c8b48a74c03d2b551"
+      }
     },
     {
       "config": "09.json",
@@ -2131,7 +2217,14 @@
         22,
         921,
         532
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_8.hdf5",
+        "episode": 8,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "89376d6c23b54d69f5c61576e22462c464600d99aabf102010e1ad6995007290"
+      }
     },
     {
       "config": "10.json",
@@ -2388,7 +2481,14 @@
         19,
         920,
         529
-      ]
+      ],
+      "real_eval": {
+        "source": "real_eval-item_classification-pi05_sync-id_episode_abs_9.hdf5",
+        "episode": 9,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "5dc4b7c036913b3d18a627d705665afcc6e42f50830b92807577b47f0626bfd2"
+      }
     }
   ]
 }

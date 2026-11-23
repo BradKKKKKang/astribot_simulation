@@ -1,0 +1,30 @@
+{
+  "name": "green_cube",
+  "source": {
+    "path": "/home/zihengkang/assets/green_cube.glb",
+    "sha256": "1e07a8872ca4099a46d750abac437ac74782f6901a28f5f6bacf7f623f7e227e"
+  },
+  "source_transform": {
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "convex_hull",
+    "mass": 0.065,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

@@ -369,7 +369,14 @@
           ]
         }
       },
-      "previous_config": "10.json"
+      "previous_config": "10.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_0.hdf5",
+        "episode": 0,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "49c0cd28e6599ee378c960ead3f3e69da25d4130e5e01aec5e81bc56aa8b8302"
+      }
     },
     {
       "config": "02.json",
@@ -584,7 +591,14 @@
           "table_fit_rendered_center_error_px": 0.7950019207102277
         }
       },
-      "previous_config": "09.json"
+      "previous_config": "09.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_1.hdf5",
+        "episode": 1,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "a03b2ea7df7b462f097e87f80de95d705e4a307d3e4b1a428a9b518a58b15516"
+      }
     },
     {
       "config": "03.json",
@@ -799,7 +813,14 @@
           "table_fit_rendered_center_error_px": 0.1942895474417897
         }
       },
-      "previous_config": "08.json"
+      "previous_config": "08.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_2.hdf5",
+        "episode": 2,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "1c6309f882694223ebe13675a07db81d7cf39825ad2220a27e904c435dd6e45d"
+      }
     },
     {
       "config": "04.json",
@@ -1014,7 +1035,14 @@
           "table_fit_rendered_center_error_px": 1.0494117184633103
         }
       },
-      "previous_config": "07.json"
+      "previous_config": "07.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_3.hdf5",
+        "episode": 3,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "cc2edfd5de3b5f17a9bb707ef55886ff690ed0507a6112d25b16fcfa3b228cdd"
+      }
     },
     {
       "config": "05.json",
@@ -1229,7 +1257,14 @@
           "table_fit_rendered_center_error_px": 0.20138361596510995
         }
       },
-      "previous_config": "06.json"
+      "previous_config": "06.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_4.hdf5",
+        "episode": 4,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "bbee9fc9a7b3ddf9c09a3977ef34521dbece86a038151471a526bdd5ca2a96a2"
+      }
     },
     {
       "config": "06.json",
@@ -1444,7 +1479,14 @@
           "table_fit_rendered_center_error_px": 0.8903161925613886
         }
       },
-      "previous_config": "05.json"
+      "previous_config": "05.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_5.hdf5",
+        "episode": 5,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "39fdded7f233e8610b7cbe3a6f75cd206d90ab7426864bc6ae4d208a56d43e95"
+      }
     },
     {
       "config": "07.json",
@@ -1684,7 +1726,14 @@
           "table_fit_rendered_center_error_px": 0.46592857731508835
         }
       },
-      "previous_config": "04.json"
+      "previous_config": "04.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_6.hdf5",
+        "episode": 6,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "d63a2d3d3a9dfb4f1dd48764e20095ac1b2af42a7a35e9d4f7ae4ea285b5c3a9"
+      }
     },
     {
       "config": "08.json",
@@ -2023,6 +2072,13 @@
           ]
         },
         "evidence": "outputs/evaluation/press_button_fixed/gripper_alignment_20261110/08"
+      },
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_7.hdf5",
+        "episode": 7,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "f8b587f6274e84c644347e7ed64a81be003d2735657390ffb7cea0d06ada9589"
       }
     },
     {
@@ -2238,7 +2294,14 @@
           "table_fit_rendered_center_error_px": 2.141369410969983
         }
       },
-      "previous_config": "02.json"
+      "previous_config": "02.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_8.hdf5",
+        "episode": 8,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "3324c13323aacd32402003861b30fd33659d493b6e9016cabbe0d2f13041406f"
+      }
     },
     {
       "config": "10.json",
@@ -2453,7 +2516,14 @@
           "table_fit_rendered_center_error_px": 0.8945421673818328
         }
       },
-      "previous_config": "01.json"
+      "previous_config": "01.json",
+      "real_eval": {
+        "source": "real_eval-press_button-pi05_sync-id_episode_abs_9.hdf5",
+        "episode": 9,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "be9da2fd12cf64f3b61a457c1399cb855f4f1a28a42dd49d0841d340a225462a"
+      }
     }
   ],
   "previous_method": "Fit projected metric cap centers with the actual Isaac head camera at the new HDF5 pose, then correct XY using rendered color-cap centers. Existing table, assets, camera calibration and robot placement are preserved.",

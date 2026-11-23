@@ -1,0 +1,46 @@
+schema_version: 4
+kind: evaluation
+name: hit_the_block_fixed_pi05_sync_id_00
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+scene:
+  ref: ../profiles/scene.yaml
+  overrides:
+    objects:
+      cover_left:
+        placement:
+          xy: [0.21555, -0.07529]
+          quaternion_wxyz: [0.550192046, 0.0, 0.0, -0.83503815]
+      cover_right:
+        placement:
+          xy: [-0.19236, -0.13023]
+          quaternion_wxyz: [0.439535824, 0.0, 0.0, -0.898225061]
+      block:
+        placement:
+          xy: [0.03319, 0.15272]
+          quaternion_wxyz: [0.999966341, 0.0, 0.0, 0.008204641]
+      hammer:
+        placement:
+          xy: [0.21784, -0.07334]
+          quaternion_wxyz: [0.388747709, 0.360112644, -0.608538317, -0.5906566]
+task:
+  ref: ../profiles/task.yaml
+  overrides:
+    initial_pose:
+      joint_targets_rad:
+        astribot_head: [0.015208, 0.7857142]
+robot_placement:
+  frame: world
+  xy: [0, 0]
+  yaw: 0
+  grounding: geometry_min
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6500
+    seed: 0
+output:
+  root: outputs/evaluation/hit_the_block_fixed/pi05_sync-id/00

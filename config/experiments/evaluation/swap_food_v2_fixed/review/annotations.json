@@ -1,272 +1,43 @@
 [
   {
-    "config": "pi05-id/00.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_0.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "88c05273411dac5e04a05f7f21f19c2fad97281bfdab9b5e17c4662d6b9fe1ee",
-    "table_corners_px": [
-      [158.0, 164.1],
-      [1117.9, 177.9],
-      [1338.1, 698.4],
-      [-86.3, 652.7]
-    ],
-    "plate_bbox_xywh_px": [508, 368, 204, 192],
-    "on_plate": "donut",
-    "burger_center_px": [307.2, 425.6],
-    "donut_center_px": [608.0, 457.6],
-    "table_corner_rms_px": 10.4
-  },
-  {
-    "config": "pi05-id/01.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_1.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "307e18d68b56a463881fb3bdf646cd1c4bf086f16c45e9a4bd4d76e308a60986",
-    "table_corners_px": [
-      [181.1, 208.5],
-      [1108.0, 227.2],
-      [1341.3, 741.0],
-      [-76.9, 696.5]
-    ],
-    "plate_bbox_xywh_px": [604, 422, 204, 194],
-    "on_plate": "burger",
-    "burger_center_px": [710.4, 499.2],
-    "donut_center_px": [412.8, 480.0],
-    "table_corner_rms_px": 11.5
-  },
-  {
-    "config": "pi05-id/02.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_2.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "73e81feb20e6e1cf730c84cc252830126e85ccf6c45a2a236c69b8084949ec27",
-    "table_corners_px": [
-      [149.9, 165.5],
-      [1107.6, 172.4],
-      [1328.4, 686.2],
-      [-92.0, 656.9]
-    ],
-    "plate_bbox_xywh_px": [600, 359, 204, 187],
-    "on_plate": "burger",
-    "burger_center_px": [697.6, 454.4],
-    "donut_center_px": [390.4, 416.0],
-    "table_corner_rms_px": 10.2
-  },
-  {
-    "config": "pi05-id/03.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_3.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "12ed82e25d51be4d4d2303a756f306676a700265e3bc2b832d1ca912774c5f52",
-    "table_corners_px": [
-      [147.0, 165.6],
-      [1103.4, 169.8],
-      [1323.9, 681.0],
-      [-92.8, 658.2]
-    ],
-    "plate_bbox_xywh_px": [514, 356, 202, 188],
-    "on_plate": "donut",
-    "burger_center_px": [310.4, 521.6],
-    "donut_center_px": [620.8, 438.4],
-    "table_corner_rms_px": 10.0
-  },
-  {
-    "config": "pi05-id/04.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_4.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "41d1a72b85dc93dffbb44fd0019cf0af8eca62669252056a42e71824b22f5a92",
-    "table_corners_px": [
-      [160.3, 168.5],
-      [1116.6, 182.9],
-      [1337.8, 702.4],
-      [-83.9, 656.7]
-    ],
-    "plate_bbox_xywh_px": [518, 361, 198, 187],
-    "on_plate": "burger",
-    "burger_center_px": [633.6, 438.4],
-    "donut_center_px": [300.8, 524.8],
-    "table_corner_rms_px": 10.1
-  },
-  {
-    "config": "pi05-id/05.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_5.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "889b91b4468b2528d635d8d76d9f923a209849083bf8097f5faed7a9e8fae812",
-    "table_corners_px": [
-      [117.1, 190.7],
-      [1058.1, 166.7],
-      [1285.3, 647.5],
-      [-120.5, 690.0]
-    ],
-    "plate_bbox_xywh_px": [480, 321, 192, 171],
-    "on_plate": "burger",
-    "burger_center_px": [569.6, 419.2],
-    "donut_center_px": [832.0, 390.4],
-    "table_corner_rms_px": 14.1
-  },
-  {
-    "config": "pi05-id/06.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_6.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "d3b15195ef7a55e785dd0fe90cacb96893d6d28426067b611788784716ec4357",
-    "table_corners_px": [
-      [129.9, 173.1],
-      [1093.2, 169.2],
-      [1320.0, 679.4],
-      [-108.7, 676.4]
-    ],
-    "plate_bbox_xywh_px": [492, 354, 204, 187],
-    "on_plate": "burger",
-    "burger_center_px": [592.0, 432.0],
-    "donut_center_px": [918.4, 502.4],
-    "table_corner_rms_px": 11.8
-  },
-  {
-    "config": "pi05-id/07.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_7.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "ebe1460b0ca15c0e96f0d50ba012fc80b0c76b3127f26db114ca4a258b827174",
-    "table_corners_px": [
-      [150.2, 168.6],
-      [1106.7, 175.4],
-      [1329.1, 689.2],
-      [-93.5, 659.9]
-    ],
-    "plate_bbox_xywh_px": [500, 348, 202, 186],
-    "on_plate": "burger",
-    "burger_center_px": [604.8, 435.2],
-    "donut_center_px": [918.4, 502.4],
-    "table_corner_rms_px": 10.3
-  },
-  {
-    "config": "pi05-id/08.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_8.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "877b4b817dc8e5e8bc07803a30b03013d801be00ebe53d862fcfdfe6a04dd98d",
-    "table_corners_px": [
-      [138.3, 165.9],
-      [1097.6, 165.7],
-      [1321.2, 674.2],
-      [-99.3, 661.3]
-    ],
-    "plate_bbox_xywh_px": [486, 382, 211, 197],
-    "on_plate": "donut",
-    "burger_center_px": [934.4, 476.8],
-    "donut_center_px": [595.2, 476.8],
-    "table_corner_rms_px": 10.7
-  },
-  {
-    "config": "pi05-id/09.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_9.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "1dcfd0212a7354bda18524cca4ab8e90eb71803819bb088ad08787a5105bdda3",
-    "table_corners_px": [
-      [141.8, 163.2],
-      [1104.7, 166.8],
-      [1327.0, 681.2],
-      [-96.6, 660.1]
-    ],
-    "plate_bbox_xywh_px": [498, 412, 214, 206],
-    "on_plate": "burger",
-    "burger_center_px": [608.0, 489.6],
-    "donut_center_px": [883.2, 457.6],
-    "table_corner_rms_px": 10.6
-  },
-  {
-    "config": "pi05-id/10.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_10.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "902ac7ea3f35e81e02f73f504abb7eeab2da9817e764b7a6e88075cd4d4f7c9d",
-    "table_corners_px": [
-      [142.5, 162.9],
-      [1105.4, 166.9],
-      [1327.2, 682.7],
-      [-96.0, 658.5]
-    ],
-    "plate_bbox_xywh_px": [514, 212, 178, 146],
-    "on_plate": "donut",
-    "burger_center_px": [316.8, 284.8],
-    "donut_center_px": [598.4, 272.0],
-    "table_corner_rms_px": 10.3
-  },
-  {
-    "config": "pi05-id/11.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_11.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "42fae220c1749f019d24e52cad493da9410387d2e459a526c57e7568b970f643",
-    "table_corners_px": [
-      [144.1, 167.1],
-      [1108.4, 173.3],
-      [1331.4, 692.1],
-      [-99.4, 667.0]
-    ],
-    "plate_bbox_xywh_px": [616, 252, 186, 157],
-    "on_plate": "burger",
-    "burger_center_px": [713.6, 320.0],
-    "donut_center_px": [406.4, 275.2],
-    "table_corner_rms_px": 11.9
-  },
-  {
-    "config": "pi05-id/12.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_12.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "4022f6194a709e66a25e249cddb32b4fa0d3c044bf87cdb67fdfa4a807311720",
-    "table_corners_px": [
-      [145.0, 154.0],
-      [1113.9, 161.6],
-      [1333.0, 682.5],
-      [-93.7, 650.6]
-    ],
-    "plate_bbox_xywh_px": [556, 191, 178, 145],
-    "on_plate": "donut",
-    "burger_center_px": [902.4, 262.4],
-    "donut_center_px": [640.0, 259.2],
-    "table_corner_rms_px": 10.9
-  },
-  {
-    "config": "pi05-id/13.yaml",
-    "source": "real_eval-swap_food_v2-pi05-id_episode_abs_13.hdf5",
-    "view": "head",
-    "frame": 0,
-    "sha256_rgb24": "d8159d1b348e35d6e891a1967e3ca09a040e49698461232f6ad8803533ee489d",
-    "table_corners_px": [
-      [144.1, 160.5],
-      [1113.4, 168.3],
-      [1333.1, 689.7],
-      [-96.6, 659.4]
-    ],
-    "plate_bbox_xywh_px": [560, 228, 182, 154],
-    "on_plate": "burger",
-    "burger_center_px": [668.8, 300.8],
-    "donut_center_px": [857.6, 243.2],
-    "table_corner_rms_px": 11.9
-  },
-  {
     "config": "pi05_sync-id/00.yaml",
     "source": "real_eval-swap_food_v2-pi05_sync-id_episode_abs_0.hdf5",
     "view": "head",
     "frame": 0,
     "sha256_rgb24": "e7b3653bfcab1cb8a298c14d804a46606871ef77163ed5836b449278d7a13041",
     "table_corners_px": [
-      [138.7, 157.5],
-      [1103.0, 159.5],
-      [1322.0, 671.6],
-      [-94.5, 653.8]
+      [
+        138.7,
+        157.5
+      ],
+      [
+        1103.0,
+        159.5
+      ],
+      [
+        1322.0,
+        671.6
+      ],
+      [
+        -94.5,
+        653.8
+      ]
     ],
-    "plate_bbox_xywh_px": [498, 376, 209, 196],
+    "plate_bbox_xywh_px": [
+      498,
+      376,
+      209,
+      196
+    ],
     "on_plate": "donut",
-    "burger_center_px": [284.8, 451.2],
-    "donut_center_px": [595.2, 467.2],
+    "burger_center_px": [
+      284.8,
+      451.2
+    ],
+    "donut_center_px": [
+      595.2,
+      467.2
+    ],
     "table_corner_rms_px": 10.1
   },
   {
@@ -276,15 +47,38 @@
     "frame": 0,
     "sha256_rgb24": "d52c24c9f8ec431250a6c0a8d2b2b01da0a9b7427865a6e5443404b81cbc302c",
     "table_corners_px": [
-      [161.7, 164.6],
-      [1119.1, 180.4],
-      [1338.8, 699.6],
-      [-81.8, 651.6]
+      [
+        161.7,
+        164.6
+      ],
+      [
+        1119.1,
+        180.4
+      ],
+      [
+        1338.8,
+        699.6
+      ],
+      [
+        -81.8,
+        651.6
+      ]
     ],
-    "plate_bbox_xywh_px": [596, 378, 208, 190],
+    "plate_bbox_xywh_px": [
+      596,
+      378,
+      208,
+      190
+    ],
     "on_plate": "burger",
-    "burger_center_px": [684.8, 457.6],
-    "donut_center_px": [393.6, 441.6],
+    "burger_center_px": [
+      684.8,
+      457.6
+    ],
+    "donut_center_px": [
+      393.6,
+      441.6
+    ],
     "table_corner_rms_px": 10.3
   },
   {
@@ -294,15 +88,38 @@
     "frame": 0,
     "sha256_rgb24": "1e70009562e0a7e910c3cffc94875578a41cbaaa5bc61e4ed0121400d37b7998",
     "table_corners_px": [
-      [147.7, 176.7],
-      [1100.2, 180.7],
-      [1326.8, 690.9],
-      [-99.2, 670.3]
+      [
+        147.7,
+        176.7
+      ],
+      [
+        1100.2,
+        180.7
+      ],
+      [
+        1326.8,
+        690.9
+      ],
+      [
+        -99.2,
+        670.3
+      ]
     ],
-    "plate_bbox_xywh_px": [520, 360, 199, 184],
+    "plate_bbox_xywh_px": [
+      520,
+      360,
+      199,
+      184
+    ],
     "on_plate": "donut",
-    "burger_center_px": [316.8, 524.8],
-    "donut_center_px": [617.6, 435.2],
+    "burger_center_px": [
+      316.8,
+      524.8
+    ],
+    "donut_center_px": [
+      617.6,
+      435.2
+    ],
     "table_corner_rms_px": 10.9
   },
   {
@@ -312,15 +129,38 @@
     "frame": 0,
     "sha256_rgb24": "cc75ced9883e32e7fdbbf78877cd6c40fc49aed71fb5f9cea96863dab65fb3f6",
     "table_corners_px": [
-      [156.1, 179.7],
-      [1106.3, 188.8],
-      [1332.8, 702.9],
-      [-88.1, 668.2]
+      [
+        156.1,
+        179.7
+      ],
+      [
+        1106.3,
+        188.8
+      ],
+      [
+        1332.8,
+        702.9
+      ],
+      [
+        -88.1,
+        668.2
+      ]
     ],
-    "plate_bbox_xywh_px": [490, 360, 202, 181],
+    "plate_bbox_xywh_px": [
+      490,
+      360,
+      202,
+      181
+    ],
     "on_plate": "burger",
-    "burger_center_px": [579.2, 444.8],
-    "donut_center_px": [912.0, 508.8],
+    "burger_center_px": [
+      579.2,
+      444.8
+    ],
+    "donut_center_px": [
+      912.0,
+      508.8
+    ],
     "table_corner_rms_px": 10.4
   },
   {
@@ -330,15 +170,38 @@
     "frame": 0,
     "sha256_rgb24": "22e4c45e14319a130add3596c11ed3e4e8e2d9e70dfd8e465548cb1c36033d83",
     "table_corners_px": [
-      [142.0, 165.9],
-      [1103.2, 168.7],
-      [1326.1, 681.8],
-      [-100.4, 663.5]
+      [
+        142.0,
+        165.9
+      ],
+      [
+        1103.2,
+        168.7
+      ],
+      [
+        1326.1,
+        681.8
+      ],
+      [
+        -100.4,
+        663.5
+      ]
     ],
-    "plate_bbox_xywh_px": [499, 380, 202, 196],
+    "plate_bbox_xywh_px": [
+      499,
+      380,
+      202,
+      196
+    ],
     "on_plate": "donut",
-    "burger_center_px": [937.6, 476.8],
-    "donut_center_px": [608.0, 460.8],
+    "burger_center_px": [
+      937.6,
+      476.8
+    ],
+    "donut_center_px": [
+      608.0,
+      460.8
+    ],
     "table_corner_rms_px": 10.9
   },
   {
@@ -348,15 +211,38 @@
     "frame": 0,
     "sha256_rgb24": "65250825a6938c6c4ce97c0452db17d463c6c297638db067b18a61b7263d11f6",
     "table_corners_px": [
-      [140.8, 165.7],
-      [1104.7, 170.0],
-      [1327.4, 684.2],
-      [-99.0, 665.1]
+      [
+        140.8,
+        165.7
+      ],
+      [
+        1104.7,
+        170.0
+      ],
+      [
+        1327.4,
+        684.2
+      ],
+      [
+        -99.0,
+        665.1
+      ]
     ],
-    "plate_bbox_xywh_px": [500, 417, 218, 207],
+    "plate_bbox_xywh_px": [
+      500,
+      417,
+      218,
+      207
+    ],
     "on_plate": "burger",
-    "burger_center_px": [617.6, 505.6],
-    "donut_center_px": [883.2, 464.0],
+    "burger_center_px": [
+      617.6,
+      505.6
+    ],
+    "donut_center_px": [
+      883.2,
+      464.0
+    ],
     "table_corner_rms_px": 11.4
   },
   {
@@ -366,15 +252,38 @@
     "frame": 0,
     "sha256_rgb24": "b365df8357fb97f29ecafc8ed4d0349c7b5f3a590bcd80afd82a3dd4fdb92648",
     "table_corners_px": [
-      [143.1, 164.1],
-      [1104.7, 168.9],
-      [1327.4, 682.9],
-      [-97.8, 660.3]
+      [
+        143.1,
+        164.1
+      ],
+      [
+        1104.7,
+        168.9
+      ],
+      [
+        1327.4,
+        682.9
+      ],
+      [
+        -97.8,
+        660.3
+      ]
     ],
-    "plate_bbox_xywh_px": [502, 216, 180, 150],
+    "plate_bbox_xywh_px": [
+      502,
+      216,
+      180,
+      150
+    ],
     "on_plate": "donut",
-    "burger_center_px": [316.8, 294.4],
-    "donut_center_px": [585.6, 281.6],
+    "burger_center_px": [
+      316.8,
+      294.4
+    ],
+    "donut_center_px": [
+      585.6,
+      281.6
+    ],
     "table_corner_rms_px": 10.9
   },
   {
@@ -384,15 +293,38 @@
     "frame": 0,
     "sha256_rgb24": "27e27cf3feb490dd53b09a2f65726a113033b9a7889ab229232d50347b8f389f",
     "table_corners_px": [
-      [140.2, 171.8],
-      [1101.6, 174.3],
-      [1326.6, 688.5],
-      [-100.3, 670.8]
+      [
+        140.2,
+        171.8
+      ],
+      [
+        1101.6,
+        174.3
+      ],
+      [
+        1326.6,
+        688.5
+      ],
+      [
+        -100.3,
+        670.8
+      ]
     ],
-    "plate_bbox_xywh_px": [614, 238, 182, 150],
+    "plate_bbox_xywh_px": [
+      614,
+      238,
+      182,
+      150
+    ],
     "on_plate": "burger",
-    "burger_center_px": [704.0, 291.2],
-    "donut_center_px": [428.8, 259.2],
+    "burger_center_px": [
+      704.0,
+      291.2
+    ],
+    "donut_center_px": [
+      428.8,
+      259.2
+    ],
     "table_corner_rms_px": 11.2
   },
   {
@@ -402,15 +334,38 @@
     "frame": 0,
     "sha256_rgb24": "713f2ae46a9d34781d58cd9da16b43766d5c0d223adaad4445b2486054eaf5ab",
     "table_corners_px": [
-      [139.1, 157.4],
-      [1107.5, 160.6],
-      [1327.9, 677.6],
-      [-97.7, 657.7]
+      [
+        139.1,
+        157.4
+      ],
+      [
+        1107.5,
+        160.6
+      ],
+      [
+        1327.9,
+        677.6
+      ],
+      [
+        -97.7,
+        657.7
+      ]
     ],
-    "plate_bbox_xywh_px": [542, 192, 178, 144],
+    "plate_bbox_xywh_px": [
+      542,
+      192,
+      178,
+      144
+    ],
     "on_plate": "donut",
-    "burger_center_px": [902.4, 259.2],
-    "donut_center_px": [630.4, 256.0],
+    "burger_center_px": [
+      902.4,
+      259.2
+    ],
+    "donut_center_px": [
+      630.4,
+      256.0
+    ],
     "table_corner_rms_px": 11.0
   },
   {
@@ -420,15 +375,38 @@
     "frame": 0,
     "sha256_rgb24": "249f1082e02ac06f75d659ebf25a72651feca0fb7ec0df7b6ee75852472b6e40",
     "table_corners_px": [
-      [143.2, 169.9],
-      [1105.5, 173.8],
-      [1329.1, 691.6],
-      [-99.7, 667.6]
+      [
+        143.2,
+        169.9
+      ],
+      [
+        1105.5,
+        173.8
+      ],
+      [
+        1329.1,
+        691.6
+      ],
+      [
+        -99.7,
+        667.6
+      ]
     ],
-    "plate_bbox_xywh_px": [556, 228, 180, 148],
+    "plate_bbox_xywh_px": [
+      556,
+      228,
+      180,
+      148
+    ],
     "on_plate": "burger",
-    "burger_center_px": [649.6, 291.2],
-    "donut_center_px": [860.8, 246.4],
+    "burger_center_px": [
+      649.6,
+      291.2
+    ],
+    "donut_center_px": [
+      860.8,
+      246.4
+    ],
     "table_corner_rms_px": 11.0
   }
 ]

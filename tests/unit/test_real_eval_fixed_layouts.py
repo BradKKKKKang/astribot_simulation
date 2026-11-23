@@ -13,25 +13,27 @@ from src.simulation_config.scene_profile import build_experiment_simulation_conf
 EVALUATION = Path(__file__).resolve().parents[2] / 'config/experiments/evaluation'
 
 
-@pytest.mark.parametrize(('task', 'id_count', 'assets'), [
-    ('cap_pen', 11, {'pen': 'whiteboard_pen_nocap', 'cap': 'bigai'}),
-    ('swap_food_v2', 14, {'plate': 'pink_plate', 'burger': 'hamburger', 'donut': 'donut'}),
-    ('put_block_back', 11, {'green': 'green_bone_dish', 'block': 'blue_cylinder',
-                            'blue_left': 'blue_bone_dish', 'blue_middle': 'blue_bone_dish',
-                            'blue_right': 'blue_bone_dish'}),
+@pytest.mark.parametrize(('task', 'assets'), [
+    ('cap_pen', {'pen': 'whiteboard_pen_nocap', 'cap': 'bigai'}),
+    ('swap_food_v2', {'plate': 'pink_plate', 'burger': 'hamburger', 'donut': 'donut'}),
+    ('put_block_back', {'green': 'green_bone_dish', 'block': 'blue_cylinder',
+                        'blue_left': 'blue_bone_dish', 'blue_middle': 'blue_bone_dish',
+                        'blue_right': 'blue_bone_dish'}),
+    ('hit_the_block', {'cover_left': 'white_box_cover', 'cover_right': 'white_box_cover',
+                       'block': 'green_cube', 'hammer': 'hammer'}),
 ])
-def test_fixed_real_eval_episodes(task, id_count, assets):
+def test_fixed_real_eval_episodes(task, assets):
     folder = EVALUATION / (task + '_fixed')
     records = json.loads((folder / 'review/annotations.json').read_text())
-    expected = {f'{run}/{i:02}.yaml' for run, count in [('pi05-id', id_count), ('pi05_sync-id', 10)]
-                for i in range(count)}
+    expected = {f'pi05_sync-id/{i:02}.yaml' for i in range(10)}
     assert {p.relative_to(folder).as_posix() for p in folder.glob('pi05*/*.yaml')} == expected
     assert sorted(r['config'] for r in records) == sorted(expected)
 
     for row in records:
         filename = Path(row['config'])
         run, episode = filename.parent.name, int(filename.stem)
-        assert row['source'] == f'real_eval-{task}-{run}_episode_abs_{episode}.hdf5'
+        source_task = 'hammer_under_box_hit_cuboid' if task == 'hit_the_block' else task
+        assert row['source'] == f'real_eval-{source_task}-{run}_episode_abs_{episode}.hdf5'
         resolved = resolve_experiment(folder / filename)
         config = build_experiment_simulation_config(resolved)
         validate_managed_config(resolved, config)
@@ -59,3 +61,26 @@ def test_fixed_real_eval_episodes(task, id_count, assets):
             assert np.linalg.norm(xy['pen'] - xy['cap']) > .12
             pen_bounds = objects['pen']['bounds_world']
             assert pen_bounds['max'][2] - pen_bounds['min'][2] < .02
+        if task == 'hit_the_block':
+            covered = 'cover_left' if episode < 5 else 'cover_right'
+            assert row['hammer_under'] == covered
+            assert np.linalg.norm(xy['hammer'] - xy[covered]) < .025
+            assert np.linalg.norm(xy['cover_left'] - xy['cover_right']) > .2
+            assert objects[covered]['asset']['physics']['collision'] == 'sdf'
+            assert objects['hammer']['bounds_world']['max'][2] < objects[covered]['bounds_world']['max'][2]
+
+
+@pytest.mark.parametrize('task', ['penholder', 'press_button', 'item_classification'])
+def test_photo_numbered_fixed_layouts_match_sync_episodes(task):
+    folder = EVALUATION / (task + '_fixed')
+    rows = json.loads((folder / 'review/annotations.json').read_text())['layouts']
+    assert len(rows) == 10
+    assert {row['config'] for row in rows} == {p.name for p in folder.glob('[0-9]*.json')}
+    assert not (folder / 'pi05-id').exists()
+    for episode, row in enumerate(rows):
+        recording = row['real_eval']
+        assert recording['episode'] == episode
+        assert recording['source'] == f'real_eval-{task}-pi05_sync-id_episode_abs_{episode}.hdf5'
+        assert len(bytes.fromhex(recording['sha256_rgb24'])) == 32
+        resolved = resolve_experiment(folder / row['config'])
+        validate_managed_config(resolved, build_experiment_simulation_config(resolved))

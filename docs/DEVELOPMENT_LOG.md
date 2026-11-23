@@ -2,6 +2,14 @@
 
 本日志供agent记录工作内容。最新改动放在文档最前面。
 
+## 2026-11-23 Synchronized fixed placements and the covered hammer task
+
+The seven fixed task sets each retain the ten placements from their Real Eval `pi05_sync-id` series. Removed 36 `pi05-id` configs from cap pen, swap food v2 and put block back. The ten photo-numbered configs in each of penholder, press button and item classification were matched to the synchronized recordings in order. Their annotations now identify the source episode and decoded head-frame digest. The first classification layout was checked by projecting its seven model centers onto the recording.
+
+Added ten hit-the-block layouts from `hammer_under_box_hit_cuboid`. The operator's initial reveal located the hammer under the left cover for episodes 0–4 and the right cover for 5–9. Two published geometry assets gained physical layers. An open-bottom derivative of the white box gives the hammer room under the cover. [Placement and recording details](EVAL_SCENE_SUPPORT.md#fixed-layouts-from-real-eval)
+
+All 13 focused CPU cases passed across the placement and fixed-batch suites, including configuration checks for all 70 single layouts. In Isaac Lab with PhysX and ROS 2 loopback, all ten hammer resets produced three RGB views. Objects settled within 5.5 mm of their initial centers over 35 hold steps at 0.01 s. Lifting the two covers for inspection left the hammer on the table in every layout. Its displacement on the next step was below 0.06 mm. These checks cover the initial scene and object contact. Task success remains unscored.
+
 ## 2026-11-23 Fixed layouts for cap pen, swap food v2 and put block back
 
 The two Real Eval recording series yielded 21 pen layouts, 24 food layouts and 21 block layouts. Each experiment resolves a single fixed reset. The per-task annotations identify the source episode and store the image landmarks used for the table and props. The tabletop footprint and initial robot posture were estimated from the recordings. Eight new asset profiles build movable physics layers around the existing catalog geometry.

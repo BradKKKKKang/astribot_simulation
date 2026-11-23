@@ -1,0 +1,732 @@
+[
+  {
+    "config": "pi05_sync-id/00.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_0.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "9f3c07d44cca0f318ea18835e5d18755c913c6f2e7b5d1a496d78bd61feb1ff9",
+    "table_corners_px": [
+      [
+        150.7,
+        171.7
+      ],
+      [
+        1109.5,
+        180.0
+      ],
+      [
+        1334.3,
+        699.7
+      ],
+      [
+        -98.2,
+        669.4
+      ]
+    ],
+    "table_corner_rms_px": 12.2,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.218338,
+        -0.076488,
+        -1.976404
+      ],
+      [
+        -0.192357,
+        -0.130229,
+        -2.231429
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      536,
+      480,
+      84,
+      52
+    ],
+    "hammer_under": "cover_left",
+    "reveal_frame": 96,
+    "reveal_sha256_rgb24": "534dd774eb66fd87fe19d1932ec3d9921b81bc43503058f698046dd033c21f60",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        387.23,
+        370.03
+      ],
+      [
+        473.57,
+        266.09
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.993843,
+        0.015568,
+        -6.57875
+      ],
+      [
+        -0.009528,
+        0.996043,
+        9.564052
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      0.01117,
+      -0.004797
+    ]
+  },
+  {
+    "config": "pi05_sync-id/01.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_1.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "3816dfb1438df7ba897baaeb029754682c51b7d77cf1217816085b17830c61d6",
+    "table_corners_px": [
+      [
+        165.1,
+        162.9
+      ],
+      [
+        1120.9,
+        180.2
+      ],
+      [
+        1339.1,
+        702.2
+      ],
+      [
+        -78.1,
+        649.1
+      ]
+    ],
+    "table_corner_rms_px": 9.3,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.184379,
+        -0.044453,
+        -0.78935
+      ],
+      [
+        -0.137515,
+        -0.113483,
+        -1.238782
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      594,
+      452,
+      94,
+      62
+    ],
+    "hammer_under": "cover_left",
+    "reveal_frame": 80,
+    "reveal_sha256_rgb24": "15f9d2103e42921462c60be66bc52af58841c4442c471544ceb8c1e59775c72e",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        510.65,
+        383.33
+      ],
+      [
+        424.17,
+        291.2
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.998782,
+        -0.010665,
+        13.139683
+      ],
+      [
+        0.007803,
+        0.99898,
+        -2.72559
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      0.007306,
+      -0.003585
+    ]
+  },
+  {
+    "config": "pi05_sync-id/02.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_2.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "16d17a29c383a821387041be2d6311bc6243381534fe8b039ca67045e0a3bd6c",
+    "table_corners_px": [
+      [
+        161.1,
+        169.8
+      ],
+      [
+        1114.7,
+        183.7
+      ],
+      [
+        1335.7,
+        702.7
+      ],
+      [
+        -83.2,
+        658.5
+      ]
+    ],
+    "table_corner_rms_px": 9.5,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.260901,
+        -0.108856,
+        -2.016302
+      ],
+      [
+        -0.156363,
+        -0.090485,
+        -1.829145
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      588,
+      440,
+      99,
+      83
+    ],
+    "hammer_under": "cover_left",
+    "reveal_frame": 80,
+    "reveal_sha256_rgb24": "a6cfd95f578d2352a7dbbc0b771a75d7c7cbb905e2ace451a06bb194942b78a3",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        377.18,
+        335.8
+      ],
+      [
+        446.12,
+        231.53
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.994035,
+        0.019024,
+        -19.887545
+      ],
+      [
+        -0.023516,
+        0.988848,
+        21.065626
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      -0.010826,
+      0.00517
+    ]
+  },
+  {
+    "config": "pi05_sync-id/03.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_3.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "406c65fdec48eb9ddbee882027850e62c22e98ec38509a341af733094b6f8079",
+    "table_corners_px": [
+      [
+        165.1,
+        162.7
+      ],
+      [
+        1122.6,
+        181.0
+      ],
+      [
+        1340.8,
+        703.5
+      ],
+      [
+        -79.4,
+        651.8
+      ]
+    ],
+    "table_corner_rms_px": 9.8,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.242335,
+        -0.056634,
+        -1.493343
+      ],
+      [
+        -0.240547,
+        -0.077839,
+        -1.441227
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      578,
+      430,
+      94,
+      72
+    ],
+    "hammer_under": "cover_left",
+    "reveal_frame": 80,
+    "reveal_sha256_rgb24": "04b901e6aea9eff78bd0ccc2cd35303ada2bed27e4bc25dbfec70e98cee11153",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        401.84,
+        387.32
+      ],
+      [
+        421.5,
+        270.5
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.997493,
+        -0.005135,
+        5.047998
+      ],
+      [
+        0.000374,
+        0.994661,
+        -0.4623
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      0.003063,
+      0.000238
+    ]
+  },
+  {
+    "config": "pi05_sync-id/04.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_4.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "6493b8e696a48a842c6b441811d0773d8c1da1b89208b1eecc3292c783891080",
+    "table_corners_px": [
+      [
+        163.3,
+        163.0
+      ],
+      [
+        1119.4,
+        179.4
+      ],
+      [
+        1337.5,
+        699.6
+      ],
+      [
+        -81.1,
+        649.6
+      ]
+    ],
+    "table_corner_rms_px": 9.7,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.200495,
+        -0.037424,
+        -1.49704
+      ],
+      [
+        -0.178707,
+        0.007643,
+        -1.065048
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      572,
+      422,
+      88,
+      53
+    ],
+    "hammer_under": "cover_left",
+    "reveal_frame": 84,
+    "reveal_sha256_rgb24": "5b9f566b581b45a89449d7c3e0fc05e46a8a40241477313a437879f2d5840c61",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        407.63,
+        411.53
+      ],
+      [
+        433.5,
+        288.5
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.985172,
+        -0.041447,
+        34.695671
+      ],
+      [
+        -0.015089,
+        1.01666,
+        -10.942518
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      -0.00033,
+      -2.4e-05
+    ]
+  },
+  {
+    "config": "pi05_sync-id/05.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_5.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "8332c702ac3480b3f673fdb1fdc08c084710cff035dae7dc5c808ed190bbd481",
+    "table_corners_px": [
+      [
+        159.0,
+        169.0
+      ],
+      [
+        1113.9,
+        182.1
+      ],
+      [
+        1336.7,
+        701.3
+      ],
+      [
+        -85.4,
+        657.8
+      ]
+    ],
+    "table_corner_rms_px": 10.1,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.294384,
+        -0.045325,
+        -1.147737
+      ],
+      [
+        -0.169978,
+        -0.074415,
+        -1.711423
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      496,
+      376,
+      96,
+      79
+    ],
+    "hammer_under": "cover_right",
+    "reveal_frame": 80,
+    "reveal_sha256_rgb24": "7f69f1ceb05c6943ffdffbf257100968102e9ad1e323c68d11955265fe8f2150",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        770.57,
+        375.43
+      ],
+      [
+        785.57,
+        257.69
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.996609,
+        0.022806,
+        -7.248395
+      ],
+      [
+        -0.003592,
+        0.998143,
+        7.478951
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "config": "pi05_sync-id/06.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_6.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "55a3d18b110dd916fd2bea95978bdb9ead2cee28efbdc74546520f0d3782a2e0",
+    "table_corners_px": [
+      [
+        165.8,
+        160.5
+      ],
+      [
+        1125.0,
+        179.7
+      ],
+      [
+        1341.9,
+        704.1
+      ],
+      [
+        -83.6,
+        649.1
+      ]
+    ],
+    "table_corner_rms_px": 10.6,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.30535,
+        -0.065007,
+        -1.494184
+      ],
+      [
+        -0.208106,
+        -0.057932,
+        -0.791972
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      615,
+      438,
+      93,
+      77
+    ],
+    "hammer_under": "cover_right",
+    "reveal_frame": 112,
+    "reveal_sha256_rgb24": "5aa75368cc196d4a336cbc70115667aa17c5d53ac7f61173ef8f850ccb255d23",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        892.55,
+        356.19
+      ],
+      [
+        780.99,
+        269.22
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.985364,
+        5.8e-05,
+        9.726436
+      ],
+      [
+        -8e-05,
+        0.975928,
+        15.330793
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      0.009075,
+      0.008957
+    ]
+  },
+  {
+    "config": "pi05_sync-id/07.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_7.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "dce6f3a94d958c7cbad889acf2bd6e86ff2e83121885ff8a5995285fb7c50e8e",
+    "table_corners_px": [
+      [
+        167.9,
+        163.5
+      ],
+      [
+        1129.2,
+        185.1
+      ],
+      [
+        1348.1,
+        715.1
+      ],
+      [
+        -82.8,
+        654.3
+      ]
+    ],
+    "table_corner_rms_px": 11.8,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.153746,
+        -0.069683,
+        -1.267184
+      ],
+      [
+        -0.200037,
+        -0.137038,
+        -1.93302
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      664,
+      492,
+      74,
+      83
+    ],
+    "hammer_under": "cover_right",
+    "reveal_frame": 72,
+    "reveal_sha256_rgb24": "77771e4c74e5b58d951e994a1d6b7334587534a5b8a31941d4ae38db9987d001",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        782.5,
+        329.8
+      ],
+      [
+        823.97,
+        225.46
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        1.000937,
+        0.000108,
+        4.456979
+      ],
+      [
+        0.000578,
+        0.997938,
+        3.242493
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      0.000256,
+      -9.7e-05
+    ]
+  },
+  {
+    "config": "pi05_sync-id/08.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_8.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "c2374692afffa2b5a9087f388e909778c84628d8760d0e4b0ed5957279dd3e4f",
+    "table_corners_px": [
+      [
+        165.6,
+        161.7
+      ],
+      [
+        1126.5,
+        181.9
+      ],
+      [
+        1344.3,
+        708.6
+      ],
+      [
+        -78.9,
+        650.8
+      ]
+    ],
+    "table_corner_rms_px": 10.3,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.183845,
+        -0.033339,
+        -1.06585
+      ],
+      [
+        -0.111412,
+        -0.08155,
+        -1.051158
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      598,
+      390,
+      94,
+      76
+    ],
+    "hammer_under": "cover_right",
+    "reveal_frame": 76,
+    "reveal_sha256_rgb24": "1ca271218c91ac78f19e37ad00943e301b96d0b1b35d8fd38a8328ae6ed01831",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        775.42,
+        359.51
+      ],
+      [
+        692.51,
+        259.61
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        1.000697,
+        -0.005468,
+        6.216927
+      ],
+      [
+        -0.000306,
+        0.998624,
+        4.372487
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      -0.000897,
+      -0.000513
+    ]
+  },
+  {
+    "config": "pi05_sync-id/09.yaml",
+    "source": "real_eval-hammer_under_box_hit_cuboid-pi05_sync-id_episode_abs_9.hdf5",
+    "view": "head",
+    "frame": 0,
+    "sha256_rgb24": "3a35c2afe303c821c9f337757cf118de52827095b3ee6b867e4fc0b70a0ebe15",
+    "table_corners_px": [
+      [
+        166.2,
+        162.6
+      ],
+      [
+        1126.3,
+        182.7
+      ],
+      [
+        1344.9,
+        709.7
+      ],
+      [
+        -82.2,
+        651.6
+      ]
+    ],
+    "table_corner_rms_px": 10.9,
+    "cover_poses_before_clearance_fit_xy_yaw": [
+      [
+        0.239016,
+        -0.072647,
+        -2.098605
+      ],
+      [
+        -0.153908,
+        0.008864,
+        -2.179027
+      ]
+    ],
+    "green_top_bbox_xywh_px": [
+      604,
+      466,
+      86,
+      70
+    ],
+    "hammer_under": "cover_right",
+    "reveal_frame": 64,
+    "reveal_sha256_rgb24": "1941b1028009745d7cf5620db611d9410ff4c373d3e59262d0036e468cc6064c",
+    "reveal_handle_tip_and_head_center_px": [
+      [
+        723.07,
+        431.83
+      ],
+      [
+        810.47,
+        334.26
+      ]
+    ],
+    "reveal_to_reset_affine": [
+      [
+        0.998775,
+        0.015362,
+        -2.28513
+      ],
+      [
+        -0.003328,
+        0.997118,
+        4.32243
+      ]
+    ],
+    "relative_clearance_correction_m": [
+      0.001927,
+      -0.001342
+    ]
+  }
+]

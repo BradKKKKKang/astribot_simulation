@@ -1,0 +1,14 @@
+name: hammer_under_box_hit_cuboid
+instruction: 找出白盒下的玩具锤，用锤子敲击桌上的绿色积木。
+initial_pose:
+  joint_targets_rad:
+    astribot_torso: [0.5662909, -1.1302705263671875, 0.6027968, 0.006031792541503905]
+    astribot_arm_left: [-0.0355452, 0.0797377, -1.2426334609375, 1.505966, -0.26625036224365234, -0.11907725396728516, 0.28684278936767577]
+    astribot_arm_right: [0.0688952, 0.1767365, 1.259803758178711, 1.4781707, 0.32258397674560546, -0.17713099237060548, -0.33387261041259764]
+    astribot_head: [0.029933, 0.7920229]
+  gripper_percent:
+    left: 0
+    right: 0
+reset: null
+success:
+  predicates: []

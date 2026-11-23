@@ -186,7 +186,14 @@
           121.41176470588238
         ]
       },
-      "simulation_comparison": "Photo: barrel/rear end hidden. Simulation: barrel and rear end exposed; cap aligned. Hidden rear is not a measured landmark."
+      "simulation_comparison": "Photo: barrel/rear end hidden. Simulation: barrel and rear end exposed; cap aligned. Hidden rear is not a measured landmark.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_0.hdf5",
+        "episode": 0,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "35b3603bd6edc0631f023f8590921be8d0956a9de164f7524171dec115d1fc19"
+      }
     },
     {
       "config": "02_20261103-154116.json",
@@ -266,7 +273,14 @@
           125.64705882352945
         ]
       },
-      "simulation_comparison": "Both objects visible in photo and simulation."
+      "simulation_comparison": "Both objects visible in photo and simulation.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_1.hdf5",
+        "episode": 1,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "29c9848d36f242cb10bf305e8b6909d7ae8f71fa2230859c4ca08666d6e5c665"
+      }
     },
     {
       "config": "03_20261103-154113.json",
@@ -346,7 +360,14 @@
           129.88235294117652
         ]
       },
-      "simulation_comparison": "Both objects visible; simulated holder is larger and its lower edge is closer to the left fingertip."
+      "simulation_comparison": "Both objects visible; simulated holder is larger and its lower edge is closer to the left fingertip.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_2.hdf5",
+        "episode": 2,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "8e53f49146924fc1a4eb2dda184ea1c4f899d780442af9c058c4673fc4875375"
+      }
     },
     {
       "config": "04_20261103-154110.json",
@@ -426,7 +447,14 @@
           128.47058823529414
         ]
       },
-      "simulation_comparison": "Both objects visible; simulated holder is larger and its lower edge is closer to the left fingertip."
+      "simulation_comparison": "Both objects visible; simulated holder is larger and its lower edge is closer to the left fingertip.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_3.hdf5",
+        "episode": 3,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "5e584545c77d46739608bfe335162d74623af131d97961385963de3d6be72f6a"
+      }
     },
     {
       "config": "05_20261103-154108.json",
@@ -506,7 +534,14 @@
           128.47058823529414
         ]
       },
-      "simulation_comparison": "Photo pen is clear of the gripper. Simulated left fingertip additionally occludes part of the cap."
+      "simulation_comparison": "Photo pen is clear of the gripper. Simulated left fingertip additionally occludes part of the cap.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_4.hdf5",
+        "episode": 4,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "11fba288917a87b6d09b3be55b0fb0cce11d54c02c4f70036fb8eb1244f41387"
+      }
     },
     {
       "config": "06_20261103-154105.json",
@@ -639,7 +674,14 @@
           129.88235294117646
         ]
       },
-      "simulation_comparison": "Photo barrel/rear edge partly occluded. Simulation obscures more of the barrel/rear; boundaries differ."
+      "simulation_comparison": "Photo barrel/rear edge partly occluded. Simulation obscures more of the barrel/rear; boundaries differ.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_5.hdf5",
+        "episode": 5,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "2f48e85c026af92ab3296130d9b6730814ab3d66ccbcc81665fc62021f3800ed"
+      }
     },
     {
       "config": "07_20261103-154101.json",
@@ -719,7 +761,14 @@
           125.64705882352939
         ]
       },
-      "simulation_comparison": "Photo pen is clear of the gripper. Simulation places its left edge close to the finger silhouette, with a smaller visible gap."
+      "simulation_comparison": "Photo pen is clear of the gripper. Simulation places its left edge close to the finger silhouette, with a smaller visible gap.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_6.hdf5",
+        "episode": 6,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "bb45bd9189c767fd29afa69d797166feb1d5803df7eed3ae080d9e30f1ad3dfe"
+      }
     },
     {
       "config": "08_20261103-154055.json",
@@ -852,7 +901,14 @@
           127.05882352941177
         ]
       },
-      "simulation_comparison": "Both have partial pen occlusion, but the simulated palm/linkage covers a larger/different barrel area."
+      "simulation_comparison": "Both have partial pen occlusion, but the simulated palm/linkage covers a larger/different barrel area.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_7.hdf5",
+        "episode": 7,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "51a8d07791ccf9ab74644455398c3bf641f87bbeab14d0549af8ecfd5a030b36"
+      }
     },
     {
       "config": "09_20261103-154050.json",
@@ -973,7 +1029,14 @@
           132.70588235294116
         ]
       },
-      "simulation_comparison": "Photo holder lower-right edge is partially occluded. Simulated holder remains visible with a different finger separation."
+      "simulation_comparison": "Photo holder lower-right edge is partially occluded. Simulated holder remains visible with a different finger separation.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_8.hdf5",
+        "episode": 8,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "18bcf1e7598e9197830892b6f234d1fe5aaf3bd99d4103d81789e05319d32c84"
+      }
     },
     {
       "config": "10_20261103-154047.json",
@@ -1053,7 +1116,14 @@
           129.88235294117646
         ]
       },
-      "simulation_comparison": "Both objects visible in photo and simulation."
+      "simulation_comparison": "Both objects visible in photo and simulation.",
+      "real_eval": {
+        "source": "real_eval-penholder-pi05_sync-id_episode_abs_9.hdf5",
+        "episode": 9,
+        "view": "head",
+        "frame": 0,
+        "sha256_rgb24": "b18b5d041157818a49255efa42454679c4b9dceb21d6d911d67a7a33d2dc5758"
+      }
     }
   ],
   "subsequent_size_update": {

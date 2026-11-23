@@ -1,0 +1,31 @@
+{
+  "name": "white_box_cover",
+  "source": {
+    "path": "meshes/white_box_cover.glb",
+    "sha256": "a8fab83d7c62d94649ebbea9a9fde1009c5652c7c2dfbb70274a42d57a2ad3a7",
+    "description": "Open-bottom cover derived from the published white_box source, SHA-256 320a40e1365b7cb240c2b047b6ecb39c663cffd48ba0472636fad5735ecf80ed. Retains the exterior and label, opens the underside and aligns the dark end panel with the recorded label."
+  },
+  "source_transform": {
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "sdf",
+    "mass": 0.09,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}
