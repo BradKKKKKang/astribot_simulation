@@ -2,6 +2,10 @@
 
 本日志供agent记录工作内容。最新改动放在文档最前面。
 
+## 2026-11-23 Assign recorded starting poses to the four fixed YAML task sets
+
+Cap pen and hit the block use recorded pose 1. Swap food v2 and put block back inherit recorded pose 2 from the shared selector. The managed CLI configuration check passed for all forty synchronized episodes. The source digests, torso, arms, head and gripper commands were checked against frame 0 of the selected HDF5 files. All nine fixed-layout CPU regression cases passed. [Configuration details](EVAL_SCENE_SUPPORT.md#fixed-layouts-from-real-eval)
+
 ## 2026-11-23 Select the initial robot pose independently of the fixed object layouts
 
 Moved the four synchronized YAML scene and task definitions into `config/scenes/` and `config/tasks/`. Removed the estimated joint targets from the tasks and the per-episode head overrides. The forty experiments reference a shared S1 base placement. The joint pose selector starts empty. A task can select either of the two recorded S1 poses directly or inherit the common choice. Each preset stores the SDK joint and gripper commands from frame 0 of its source HDF5 file. [Pose selection](EVAL_SCENE_SUPPORT.md#fixed-layouts-from-real-eval)

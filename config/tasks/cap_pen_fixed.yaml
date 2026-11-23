@@ -1,4 +1,4 @@
-ref: fixed_eval_initial_pose.yaml
+ref: initial_poses/real_eval_init_pose.yaml
 overrides:
   name: cap_pen
   instruction: 盖上笔帽

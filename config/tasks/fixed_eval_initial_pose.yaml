@@ -1,4 +1,1 @@
-# Replace {} below with ONE of these lines to select the joint pose for the four fixed YAML tasks.
-# ref: initial_poses/real_eval_init_pose.yaml
-# ref: initial_poses/real_eval_init_pose_2.yaml
-{}
+ref: initial_poses/real_eval_init_pose_2.yaml

@@ -70,19 +70,11 @@ The YAML sets use `pi05_sync-id/00.yaml` through `09.yaml`. The three photo-numb
 
 The four YAML sets reference shared scenes in `config/scenes/<task>_fixed.yaml` and tasks in `config/tasks/<task>_fixed.yaml`. Their episodes specify object placements. The fixed S1 base is positioned once in [astribot_s1_fixed_base.yaml](../config/robots/astribot_s1_fixed_base.yaml).
 
-To select the same robot joint pose for all four tasks, replace `{}` in [fixed_eval_initial_pose.yaml](../config/tasks/fixed_eval_initial_pose.yaml) with one of the following single lines.
+Cap pen and hit the block use `real_eval_init_pose.hdf5` (pose 1). Swap food v2 and put block back inherit `real_eval_init_pose_2.hdf5` (pose 2) from the [shared selector](../config/tasks/fixed_eval_initial_pose.yaml). Each selection applies to all ten episodes of its task.
 
-```yaml
-ref: initial_poses/real_eval_init_pose.yaml
-```
+To change a task's initial pose, set the top-level `ref` in `config/tasks/<task>_fixed.yaml` to `initial_poses/real_eval_init_pose.yaml`, `initial_poses/real_eval_init_pose_2.yaml` or `fixed_eval_initial_pose.yaml` to inherit the shared selector. The presets store frame 0 for the torso, arms, head and grippers, together with the HDF5 source path, dataset and file digest.
 
-```yaml
-ref: initial_poses/real_eval_init_pose_2.yaml
-```
-
-Each preset stores frame 0 of the corresponding HDF5 file, including the torso, arms, head and grippers. Each records the source path, command dataset and file digest. To select a pose for one task, set its own top-level `ref` to either preset in `config/tasks/<task>_fixed.yaml`. That choice applies to all ten episodes of that task. The default `{}` leaves the choice open. Interactive simulation can use the robot defaults, and managed evaluation requires a selected pose.
-
-After selecting a pose, check the synchronized hammer placement and start it from the project environment.
+Check a synchronized hammer placement and start it from the project environment.
 
 ```bash
 python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml --managed-evaluation --check-config
