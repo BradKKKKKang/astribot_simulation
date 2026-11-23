@@ -1,4 +1,5 @@
 """Isolated Isaac Lab 3 scene. No ROS nodes or hardware interfaces."""
+from contextlib import chdir, nullcontext
 import json
 
 import numpy as np
@@ -17,21 +18,31 @@ def physics_config(backend, mode, *, towel=False):
     from isaaclab_newton.physics import (MJWarpSolverCfg, NewtonCfg, NewtonCollisionPipelineCfg,
                                          NewtonSoftContactCfg, VBDSolverCfg)
     from isaaclab_contrib.coupling import CouplerEntryCfg, CouplerProxyCfg, CouplerProxyMappingCfg
-    vbd = VBDSolverCfg(iterations=16, particle_enable_self_contact=True,
-                       particle_self_contact_radius=.0015, particle_self_contact_margin=.003,
-                       rigid_body_particle_contact_buffer_size=65536)
-    solver = vbd
+    if backend == "stiffgipc":
+        from .stiffgipc_cfg import StiffGIPCTowelCfg
+        if not towel or mode not in ("trial", "shake"):
+            raise ValueError("StiffGIPC supports the navy_towel trial and shake with the prepared VBD layer")
+        dry = json.loads((ROOT / "config/assets/navy_towel.json").read_text())["deformable"]["variants"]["dry"]
+        cloth_solver = StiffGIPCTowelCfg(material=dry)
+    else:
+        cloth_solver = VBDSolverCfg(iterations=16, particle_enable_self_contact=True,
+                                    particle_self_contact_radius=.0015, particle_self_contact_margin=.003,
+                                    rigid_body_particle_contact_buffer_size=65536)
+    solver = cloth_solver
     if mode == "empty":
         solver = MJWarpSolverCfg(integrator="implicitfast")
     elif mode != "settle":
         robot_bodies = [ROBOT, TABLETOP] if towel else [ROBOT]
         proxy_bodies = [ROBOT + "/.*astribot_gripper_right_Link_.*", ROBOT + "/.*astribot_arm_right_link_7"]
+        if backend == "stiffgipc":
+            from .prepare import FINGERS
+            proxy_bodies = [ROBOT + "/.*" + name for name in FINGERS]
         if towel:
             proxy_bodies.append(TABLETOP)
         solver = CouplerProxyCfg(entries=[
             CouplerEntryCfg(name="robot", solver_cfg=MJWarpSolverCfg(integrator="implicitfast"),
                             bodies=robot_bodies),
-            CouplerEntryCfg(name="cloth", solver_cfg=vbd, all_particles=True, include_static_shapes=not towel)],
+            CouplerEntryCfg(name="cloth", solver_cfg=cloth_solver, all_particles=True, include_static_shapes=not towel)],
             proxies=[CouplerProxyMappingCfg(source="robot", destination="cloth",
                         # The measured MJWarp jaw motion drives the towel contact proxy.
                         # Full-surface pinch impulses are unstable when fed back to this position servo.
@@ -39,6 +50,10 @@ def physics_config(backend, mode, *, towel=False):
                         mass_scale=64. if towel else 1.,
                         collide_interval=1, collision_pipeline=NewtonCollisionPipelineCfg(
                             enable_rigid_soft_full_surface_contact=towel))])
+    if backend == "stiffgipc":
+        solver.proxies[0].mode = "staggered"
+        solver.proxies[0].collision_pipeline = None
+        solver.proxies[0].collide_interval = None
     return NewtonCfg(solver_cfg=solver, num_substeps=1, use_cuda_graph=False,
                      soft_contact_cfg=NewtonSoftContactCfg(soft_contact_ke=6e4 if towel else 8e3, soft_contact_kd=.02,
                                                           soft_contact_mu=2.4 if towel else 1.6))
@@ -117,13 +132,17 @@ def simulate(args):
     status = dict(backend=args.backend, mode=args.mode, status="starting", step=0)
     if args.backend == "vbd" and meta.get("asset_name") == "navy_towel" and args.mode in ("trial", "shake"):
         status["coupling"] = "MJWarp to VBD, full-surface finger contact, one-way, proxy mass scale 64"
+    if args.backend == "stiffgipc":
+        status["coupling"] = "MJWarp measured jaws drive StiffGIPC through one-way fixed-joint targets"
     write_json(path / "status.json", status)
     try:
         physics = physics_config(args.backend, args.mode, towel=meta.get("asset_name") == "navy_towel")
         # Kit also renders the same camera for both solvers.
         launcher = {"headless": True, "visualizer": ["none"], "require_kit": True,
                     "device": args.device, "enable_cameras": args.video}
-        with launch_simulation(physics, launcher) as resolved:
+        # The native StiffGIPC wheel writes timeCost.txt in the process working directory.
+        native_workdir = chdir(path) if args.backend == "stiffgipc" else nullcontext()
+        with native_workdir, launch_simulation(physics, launcher) as resolved:
             try:
                 run(args, out, path, meta, status, resolved)
             except Exception as error:
@@ -150,8 +169,9 @@ def run(args, out, path, meta, status, physics):
         setattr(scene_cfg, name.lower(), AssetBaseCfg(prim_path="{ENV_REGEX_NS}/" + name,
                 spawn=sim_utils.UsdFileCfg(usd_path=str(file))))
     scene_cfg.ground = AssetBaseCfg(prim_path="/World/Ground", spawn=sim_utils.GroundPlaneCfg(color=(0., 0., 0.)))
+    layer_backend = "vbd" if args.backend == "stiffgipc" else args.backend
     if args.mode != "empty":
-        cfg = cloth_config(args.backend, out, meta, author=args.mode == "settle")
+        cfg = cloth_config(layer_backend, out, meta, author=args.mode == "settle")
         cfg.prim_path = "{ENV_REGEX_NS}/Cloth"
         if args.backend == "physx":
             cfg.cloning_contexts = ("isaaclab.cloner:UsdReplicateContext",)
@@ -161,7 +181,7 @@ def run(args, out, path, meta, status, physics):
         with np.load(out / "trajectory.npz", allow_pickle=False) as samples:
             trajectory = dict(samples)
         status["trajectory_sha256"] = sha(out / "trajectory.npz")
-        scene_cfg.robot = robot_config(trajectory, out / "robot_newton.usda" if args.backend == "vbd" else None)
+        scene_cfg.robot = robot_config(trajectory, out / "robot_newton.usda" if args.backend in ("stiffgipc", "vbd") else None)
     if args.video:
         from isaaclab.sensors import CameraCfg
         from scipy.spatial.transform import Rotation
@@ -194,7 +214,7 @@ def run(args, out, path, meta, status, physics):
         name = meta.get("asset_name", "white_cloth")
         status["asset"] = (export_asset(stage, args.backend, out, name, meta.get("physics_geometry", f"{name}.usdc")) if args.mode == "settle"
                            else inspect_asset(stage, CLOTH))
-        status["physics_asset_sha256"] = sha(out / f"{name}_{args.backend}.usda")
+        status["physics_asset_sha256"] = sha(out / f"{name}_{layer_backend}.usda")
     sim.reset()
     import torch
     mesh = np.load(out / "mesh.npz")
@@ -277,6 +297,14 @@ def run(args, out, path, meta, status, physics):
                 print(args.backend, args.mode, i, flush=True)
         if args.mode == "settle":
             np.save(path / "settled.npy", points)
+        if args.backend == "stiffgipc":
+            from importlib.metadata import version
+            from isaaclab_newton.physics import NewtonManager
+            native = NewtonManager._solver.solver("cloth")
+            status["stiffgipc"] = dict(version=version("stiff-physics"), parameters=native.parameters,
+                                       max_jaw_com_tracking_error_m=native.max_jaw_error,
+                                       min_table_edge_distance_m=native.table_margin,
+                                       native_steps=native.engine.native.get_total_frames_done())
         status.update(status="completed", metrics=recorder.summarize(recorder.rows))
         write_json(path / "status.json", status)
     finally:

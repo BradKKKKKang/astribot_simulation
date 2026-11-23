@@ -219,3 +219,12 @@ joints present.
 export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=185
 python -m tests.integration.usd_deformable_smoke s1_cable "$fixture_dir"
 ```
+
+The StiffGIPC GPU test steps a moving shell and a rotating jaw in a mixed
+rigid/deformable model. It checks vertex order, injected velocity, and the
+affine rotation convention against measured native vertices. Use the
+StiffGIPC environment described in the [project README](../README.md#stiffgipc-and-newton-vbd-on-the-dry-navy-towel).
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -o addopts= -q tests/integration/test_stiffgipc_towel.py
+```

@@ -91,6 +91,36 @@ MJWarp drives the S1 articulation and sends its measured fingertip poses to VBD.
 VBD resolves full-surface contact against the finger distance fields. Cloth
 reaction forces are excluded from the position-controlled robot in this test.
 
+### StiffGIPC and Newton VBD on the dry navy towel
+
+The isolated towel demo can run the StiffGIPC 0.8.5.5 Python wheel as the cloth
+solver inside Isaac Lab's Newton proxy coupler. MJWarp advances the S1 at 400 Hz.
+Each physics step sends both measured fingertip poses to StiffGIPC and copies its
+simulated shell positions and velocities back into the Isaac Lab deformable object.
+The free towel is grasped through friction. Both backends use the same folded
+USD and 100 Hz joint targets. StiffGIPC takes thickness, areal density, Young's
+modulus, bending modulus, Poisson ratio, friction and contact distance from the
+dry towel profile. The existing VBD setup uses its own membrane and edge coefficients
+and also registers the wrist and other right gripper links as proxies.
+
+Install the cp312 Linux x86-64 wheel in the activated Isaac Lab environment.
+The native module also needs CUDA 12 cuBLAS, cuSPARSE, cuSOLVER and urdfdom
+3.0 shared libraries on the loader path. CUDA 12 runtime libraries can coexist
+with the Isaac Lab CUDA 13 environment. Check the native import before running.
+
+```bash
+uv pip install --python .venv/bin/python https://github.com/haoxiangNtu/stiff-physics/releases/download/v0.8.5.5/stiff_physics-0.8.5.5-cp312-cp312-linux_x86_64.whl
+# For the astribot-dev image with the runtime libraries staged alongside this demo:
+deps="$PWD/outputs/navy_towel_stiffgipc/dependencies"
+export LD_LIBRARY_PATH="$deps/lib:$deps/jammy/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+python -c 'from stiff_physics.engine import Engine, Config'
+```
+
+With the navy towel inputs and VBD physics layer prepared, use
+`python -m scripts.white_cloth_shake run stiffgipc shake --out "$out" --video`
+to record the Isaac Lab camera. Use `trial` instead of `shake` for the short
+pickup check.
+
 ## Features
 
 - **Multi-backend environments**: Switch between **MuJoCo**, **Genesis**, **ManiSkill**, and **NVIDIA Isaac Lab** with one line of code.

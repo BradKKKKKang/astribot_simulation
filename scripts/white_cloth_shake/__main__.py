@@ -75,7 +75,7 @@ def main():
     report = sub.add_parser("compare", help="validate results and pair recorded videos")
     for cmd in (experiment, prep):
         cmd.add_argument("--source", type=Path)
-    run.add_argument("backend", choices=BACKENDS)
+    run.add_argument("backend", choices=(*BACKENDS, "stiffgipc"))
     run.add_argument("mode", choices=["settle", "empty", "trial", "shake"])
     for cmd in (run, experiment):
         cmd.add_argument("--device", default="cuda:0")

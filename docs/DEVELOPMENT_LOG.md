@@ -1539,3 +1539,47 @@ passed 68 tests.
 Each of the ten pi05_sync-id layouts for cap_pen, hit_the_block, put_block_back
 and swap_food_v2 now allows 3,000 managed steps per episode at 0.01 s per step.
 The shipped-batch configuration test passed for all seven task groups.
+
+## 2026-11-23 — StiffGIPC towel contact in Isaac Lab 3
+
+The navy towel demo runs the official StiffGIPC 0.8.5.5 CPython 3.12 wheel as
+the destination solver in Newton's staggered proxy coupler. The two measured
+MJWarp fingertip transforms drive StiffGIPC affine bodies through fixed joints.
+Only the rigid drivers receive positional targets. StiffGIPC computes shell
+dynamics, self-contact and frictional grasping and publishes nodal positions
+and velocities to the Isaac Lab deformable object after each 2.5 ms step.
+
+The dry 2 mm shell uses 160 kg/m³ volume density, 1 MPa stretch modulus,
+10 kPa bending modulus and 3 mm contact activation distance. These come from
+the towel profile. The native semi-implicit solver uses the upstream performance
+example's 0.05 Newton and beta tolerances. The adapter checks the input-order
+FEM state after initialization and measures jaw-centre tracking error during
+the run. The tabletop contact plane uses the actual Newton box height and
+the cloth must stay within its finite footprint throughout.
+
+The isolated CUDA regression checked an injected shell velocity and a rotated
+jaw against the resulting native vertices. A separate 121-control-step trial
+completed all 484 physics substeps and passed pickup. The comparison reuses
+the existing VBD capture with matching trajectory, physics USD and render
+geometry digests. Both renderings use Blender 4.2.10 Cycles.
+
+Both full runs used 6,771 vertices, 13,200 triangles, 1,191 joint commands and
+239 recorded frames. Every recorded link pose matched. StiffGIPC advanced
+4,764 native physics steps. Its largest jaw-centre tracking error was 0.33 mm.
+All towel vertices stayed at least 92.4 mm inside the tabletop footprint.
+
+| Measured quantity | StiffGIPC | Newton VBD |
+| --- | ---: | ---: |
+| Maximum grasp-patch slip during shaking | 0.80 mm | 22.81 mm |
+| Minimum whole-towel clearance during shaking | 131.99 mm | 23.96 mm |
+| Final mean vertex height above the table | 169.58 mm | 22.72 mm |
+| Final nearest pad-to-towel distance | 14.04 mm | 201.00 mm |
+| End-of-release criterion (at least 50 mm from pads) | Failed | Passed |
+
+Both retained the towel through all three oscillations. The StiffGIPC cloth
+separated when the jaws opened and remained bunched above the table as the
+arm retreated. This left it too close to the final gripper pose to pass the
+existing release test. These measurements describe this material configuration
+and trajectory. The native timing counter accumulated about 50.6 minutes for
+11.91 simulated seconds on an RTX 4090, including an overlapping short trial
+on the same GPU. The archived VBD run has no comparable isolated timing.
