@@ -1613,3 +1613,18 @@ and 4500-step per-episode budget.
 An isolated Isaac/PhysX run verified ten successive resets and the three RGB
 cameras in one instance. A second run stepped each layout 100 times and checked
 that each pad stayed within 0.1 mm of its target and the seal within 4 mm.
+
+## 2026-11-24 — Wooden seal scene color calibration
+
+Calibrated the two pad face textures and the wooden seal against the episode 0
+head-camera reset frame. The seal uses a second UV set for the base color so
+the handle and disk can carry distinct wood tones while sharing the original
+normal map. Rebuilt the three geometry layers and verified their visual and
+collision meshes against the previous catalog. The six PhysX and Newton
+physics layers matched their previous contents byte for byte.
+
+A fresh Isaac Lab reset loaded the published USDs. Across the three green
+pads, the blue pad and the seal disk, the mean absolute difference between
+real and rendered median RGB values in interior sample regions fell from
+25.5 to 1.1 on the 8-bit scale. The blue pad measured (125, 147, 156) against
+(124, 146, 156) in the real frame. The seal disk measured (164, 127, 98) in both.
