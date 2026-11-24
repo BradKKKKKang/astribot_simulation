@@ -631,10 +631,8 @@ particles more than 0.1 mm inside a hull. Missing evidence is marked unavailable
 Older traces cannot reconstruct these counts from whole-garment bounds.
 
 To run all ten fixed layouts with one Isaac process, select
-`simulation/<task>_fixed_batch` in Atlas. The `penholder`, `item_classification`
-and `press_button` batches use layouts 01–10. The `cap_pen`, `hit_the_block`,
-`put_block_back` and `swap_food_v2` batches use `pi05_sync-id/00.yaml` through
-`09.yaml`. Choose **Start Simulation** and then **Start Eval** once.
+`simulation/<task>_fixed_batch` in Atlas. Fixed recording batches select `pi05_sync-id/00.yaml` through
+`09.yaml` in recording order. Choose **Start Simulation** and then **Start Eval** once.
 Atlas advances the episodes and Simulation restores
 the selected layout at step zero. Each layout keeps its own report directory.
 The group summary is under `outputs/evaluation/<task>_fixed/batch/run-*/summary.json`.
@@ -713,7 +711,7 @@ The holder keeps its configured orientation. Support and separation checks use
 the rotated geometry; infeasible position/heading combinations are redrawn.
 `reset(seed=...)` is reproducible; runtime needs no dataset files.
 
-For ten temporary fixed layouts estimated from the reference photographs, see
+For the ten fixed layouts fitted to the synchronized Real Eval recordings, see
 [the fixed penholder configs](config/experiments/evaluation/penholder_fixed/README.md).
 Each config fixes the pen/holder poses on creation and reset, including the pen
 heading, and can be selected with the integrated launcher's `--config` option.

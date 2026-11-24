@@ -1,0 +1,31 @@
+ref: fixed_eval_table.yaml
+overrides:
+  name: penholder_fixed
+  objects:
+    table:
+      placement:
+        xy: [0.63317, 0.02534]
+        quaternion_wxyz: [0.707357128, 0.0, 0.0, 0.706856345]
+    pen:
+      label: Red marker
+      roles: [handled_object]
+      asset:
+        id: red_markpen
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    penholder:
+      label: Yellow penholder
+      roles: [container]
+      asset:
+        id: yellow_penholder
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+  regions:
+    lifted_pen:
+      frame: table.tabletop
+      min: [-0.7, -0.35, 0.08]
+      max: [0.7, 0.35, 1.0]

@@ -1,0 +1,71 @@
+ref: fixed_eval_table.yaml
+overrides:
+  name: item_classification_fixed
+  objects:
+    table:
+      placement:
+        xy: [0.63053, 0.03334]
+        quaternion_wxyz: [0.702752963, 0.0, 0.0, 0.711433956]
+    steamer:
+      label: Steamer
+      roles: [container]
+      asset:
+        id: lanzi
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    plate:
+      label: Plate
+      roles: [container]
+      asset:
+        id: purple_plate
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    drumstick:
+      label: Drumstick
+      roles: [handled_object]
+      asset:
+        id: jitui
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    bun:
+      label: Bun
+      roles: [handled_object]
+      asset:
+        id: baozi-elastic-001
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    bread:
+      label: Bread
+      roles: [handled_object]
+      asset:
+        id: mianbao
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    bear:
+      label: Bear
+      roles: [handled_object]
+      asset:
+        id: wanjuxiong
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    pig:
+      label: Pig
+      roles: [handled_object]
+      asset:
+        id: wanjuzhu
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001

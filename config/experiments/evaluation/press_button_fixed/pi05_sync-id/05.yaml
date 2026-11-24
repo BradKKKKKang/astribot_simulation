@@ -1,0 +1,32 @@
+schema_version: 4
+kind: evaluation
+name: press_button_fixed_pi05_sync_id_05
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/press_button_fixed.yaml
+  overrides:
+    objects:
+      blue_button:
+        placement:
+          xy: [-0.05463, -0.0774]
+      red_button:
+        placement:
+          xy: [0.37993, -0.09627]
+      yellow_button:
+        placement:
+          xy: [0.19191, -0.05673]
+task:
+  ref: ../../../../tasks/press_button_fixed.yaml
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6500
+    seed: 0
+output:
+  root: outputs/evaluation/press_button_fixed/pi05_sync-id/05

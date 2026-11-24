@@ -1,0 +1,35 @@
+ref: fixed_eval_table.yaml
+overrides:
+  name: press_button_fixed
+  objects:
+    table:
+      placement:
+        xy: [0.63514, 0.03927]
+        quaternion_wxyz: [0.707574685, 0.0, 0.0, 0.706638568]
+    blue_button:
+      label: Blue button
+      roles: [handled_object]
+      asset:
+        id: blue_button
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    red_button:
+      label: Red button
+      roles: [handled_object]
+      asset:
+        id: red_button
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001
+    yellow_button:
+      label: Yellow button
+      roles: [handled_object]
+      asset:
+        id: yellow_button
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        clearance: 0.001

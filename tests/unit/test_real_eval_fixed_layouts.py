@@ -111,23 +111,49 @@ def test_select_recorded_pose_for_fixed_layouts(tmp_path, pose_name):
         validate_managed_config(resolved, build_experiment_simulation_config(resolved))
 
 
-@pytest.mark.parametrize('task', ['penholder', 'press_button', 'item_classification'])
-def test_photo_numbered_fixed_layouts_match_sync_episodes(task):
+@pytest.mark.parametrize(('task', 'preset'), [
+    ('penholder', 'real_eval_init_pose'), ('press_button', 'real_eval_init_pose_2'),
+    ('item_classification', 'real_eval_init_pose'),
+])
+def test_migrated_fixed_layouts_match_sync_episodes(task, preset):
     folder = EVALUATION / (task + '_fixed')
-    rows = json.loads((folder / 'review/annotations.json').read_text())['layouts']
-    assert len(rows) == 10
-    assert {row['config'] for row in rows} == {p.name for p in folder.glob('[0-9]*.json')}
-    assert not (folder / 'pi05-id').exists()
+    run = folder / 'pi05_sync-id'
+    members = read_config(run / 'batch.json')['members']
+    assert members == [f'{i:02}.yaml' for i in range(10)]
+    rows = read_config(folder / 'review/annotations.json')
+    assert [row['config'] for row in rows] == [f'{run.name}/{f}' for f in members]
+    assert not list(folder.glob('*.json'))
+
+    tasks = EVALUATION.parents[1] / 'tasks'
+    shared_pose = read_config(tasks / 'initial_poses' / (preset + '.yaml'))['initial_pose']
+    bench = read_config(tasks.parent / 'scenes/fixed_eval_table.yaml')
+    baseline = read_config(tasks / 'penholder.json') if task == 'penholder' else None
     for episode, row in enumerate(rows):
-        recording = row['real_eval']
-        assert recording['episode'] == episode
-        assert recording['source'] == f'real_eval-{task}-pi05_sync-id_episode_abs_{episode}.hdf5'
-        assert len(bytes.fromhex(recording['sha256_rgb24'])) == 32
+        assert row['source'] == f'real_eval-{task}-pi05_sync-id_episode_abs_{episode}.hdf5'
+        assert (row['view'], row['frame'], len(bytes.fromhex(row['sha256_rgb24']))) == ('head', 0, 32)
         resolved = resolve_experiment(folder / row['config'])
         config = build_experiment_simulation_config(resolved)
         validate_managed_config(resolved, config)
+        sections = resolved['sections']
+        assert sections['task']['reset'] is None
+        pose = sections['task']['initial_pose']
+        if task == 'press_button' and episode == 7:
+            expected = dict(shared_pose['joint_targets_rad'],
+                            astribot_head=[-0.012526534121194168, 0.851917274206308])
+            assert pose['joint_targets_rad'] == expected
+        else:
+            assert pose == shared_pose
+        if baseline is not None:
+            for key in ('stage_order', 'stages', 'success'):
+                assert sections['task'][key] == baseline[key]
+        assert sections['output']['root'] == f'outputs/evaluation/{folder.name}/{run.name}/{episode:02}'
         assert config['use_fabric'] is False
-        table = next(obj for obj in config['scene_objects'] if obj['name'] == 'table')
+        objects = {obj['name']: obj for obj in config['scene_objects']}
+        assert set(row['objects']) == objects.keys() - {'table'}
+        table = objects['table']
+        assert table['scale'] == bench['overrides']['objects']['table']['scale']
+        for name in row['objects']:
+            assert objects[name]['bounds_world']['min'][2] == pytest.approx(.751)
         background = config['scene_simulation']['background']
         assert Path(background['usd_path']).name == 'eval_bench.usda'
         assert background['position'] + background['quaternion_wxyz'] == table['pose_world']

@@ -5,9 +5,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+import yaml
 
 from src.evaluation.managed import ManagedEvaluation, validate_managed_config
-from src.simulation_config.experiment_config import fingerprint, resolve_experiment
+from src.simulation_config.experiment_config import fingerprint, read_config, resolve_experiment
 from src.simulation_config.scene_profile import build_experiment_simulation_config
 from tests.unit.test_managed_evaluation import Environment, batch, complete, request
 
@@ -17,7 +18,8 @@ CONFIGS = Path(__file__).resolve().parents[2] / 'config/experiments/evaluation'
 
 @pytest.mark.parametrize('directory,steps', [
     ('wooden_seal_fixed/pi05_sync-id', 4500),
-    ('penholder_fixed', 2000), ('item_classification_fixed', 6500), ('press_button_fixed', 6500),
+    ('penholder_fixed/pi05_sync-id', 2000), ('item_classification_fixed/pi05_sync-id', 6500),
+    ('press_button_fixed/pi05_sync-id', 6500),
     ('cap_pen_fixed/pi05_sync-id', 3000), ('hit_the_block_fixed/pi05_sync-id', 3000),
     ('put_block_back_fixed/pi05_sync-id', 3000), ('swap_food_v2_fixed/pi05_sync-id', 3000),
 ])
@@ -57,17 +59,17 @@ def test_wooden_seal_batch_restores_pads_and_recorded_starting_surface():
 
 
 def two_pen_layouts(tmp_path):
-    source = CONFIGS / 'penholder_fixed'
+    source = CONFIGS / 'penholder_fixed/pi05_sync-id'
     manifest = json.loads((source / 'batch.json').read_text())
     manifest['members'] = manifest['members'][:2]
     manifest['output']['root'] = str(tmp_path / 'summary')
     for filename in manifest['members']:
-        member = json.loads((source / filename).read_text())
-        for key in ('robot', 'task', 'scene'):
+        member = read_config(source / filename)
+        for key in ('robot', 'robot_placement', 'task', 'scene'):
             member[key]['ref'] = str((source / member[key]['ref']).resolve())
         member['output']['root'] = str(tmp_path / member['name'])
         member['runtime']['evaluation']['max_steps'] = 1
-        (tmp_path / filename).write_text(json.dumps(member))
+        (tmp_path / filename).write_text(yaml.safe_dump(member))
     path = tmp_path / 'batch.json'
     path.write_text(json.dumps(manifest))
     return path
@@ -113,13 +115,13 @@ def test_batch_pins_member_changes_and_rejects_a_different_static_scene(tmp_path
     path.write_text(json.dumps(manifest))
     assert fingerprint(resolve_experiment(path)['sections']) != fingerprint(before['sections'])
     second = tmp_path / manifest['members'][1]
-    member = json.loads(second.read_text())
+    member = read_config(second)
     member['runtime']['evaluation']['seed'] = 1
-    second.write_text(json.dumps(member))
+    second.write_text(yaml.safe_dump(member))
     changed = resolve_experiment(path)
     assert changed['sections']['layouts'][1] != before['sections']['layouts'][0]
     member['scene']['overrides']['objects']['table'] = {'placement': {'xy': [.61, 0.]}}
-    second.write_text(json.dumps(member))
+    second.write_text(yaml.safe_dump(member))
     with pytest.raises(ValueError, match='shared fixed batch scene'):
         resolve_experiment(path)
 
@@ -129,7 +131,7 @@ def test_button_head_feedback_and_hold_targets_switch_07_08_09(monkeypatch):
     from tests.unit.test_isaaclab_gripper import load_env_class
     cls = load_env_class(monkeypatch)
     env = object.__new__(cls)
-    controller = ManagedEvaluation(resolve_experiment(CONFIGS / 'press_button_fixed/batch.json'))
+    controller = ManagedEvaluation(resolve_experiment(CONFIGS / 'press_button_fixed/pi05_sync-id/batch.json'))
     part = 'astribot_head'
     names = controller.parts[part]['joint_names']
     env.dt, env.physics_substeps, env.task_reset = .01, 2, None

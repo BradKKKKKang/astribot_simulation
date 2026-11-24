@@ -22,9 +22,9 @@ def main():
     if os.getenv('ROS_LOCALHOST_ONLY') != '1' or os.getenv('ROS_DOMAIN_ID') not in ('185','186'):
         raise RuntimeError('Use an isolated localhost test domain 185 or 186')
     folder = ROOT / 'config/experiments/evaluation'
-    source = folder / ('item_classification_fixed/01.json' if args.experiment == 'classification' else 'fold_tshirt.json')
+    source = folder / ('item_classification_fixed/pi05_sync-id/00.yaml' if args.experiment == 'classification' else 'fold_tshirt.json')
     config = read_config(source)
-    for section in ('scene', 'robot', 'task', 'runtime'):
+    for section in ('scene', 'robot', 'robot_placement', 'task', 'runtime'):
         if 'ref' in config[section]:
             config[section]['ref'] = str((source.parent / config[section]['ref']).resolve())
     config['runtime']['simulation']['physics_preset'] = args.preset

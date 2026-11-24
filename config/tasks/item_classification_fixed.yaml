@@ -1,0 +1,7 @@
+ref: initial_poses/real_eval_init_pose.yaml
+overrides:
+  name: tabletop_objects
+  instruction: 按参考图片布置桌面物体
+  success:
+    predicates: []
+  reset: null

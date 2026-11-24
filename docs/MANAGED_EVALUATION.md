@@ -32,8 +32,7 @@ The fingerprint covers the resolved launch configuration, including output and
 initial pose. For a fixed layout batch it also covers the ordered list of member
 fingerprints. A changed configuration requires a new connection/run.
 
-Each `batch.json` lists the existing layout files in episode order. The three
-photo-numbered batches use 01–10. The four `pi05_sync-id` batches use 00–09.
+Each `pi05_sync-id/batch.json` lists `00.yaml` through `09.yaml` in recording order.
 Each member supplies one fixed reset in the same instantiated
 scene. `describe.result.evaluation.layouts` contains one
 `{name, fingerprint, seed}` entry per episode. Episode 1 selects entry 0.

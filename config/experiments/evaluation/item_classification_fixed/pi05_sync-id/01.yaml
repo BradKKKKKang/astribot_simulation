@@ -1,0 +1,49 @@
+schema_version: 4
+kind: evaluation
+name: item_classification_fixed_pi05_sync_id_01
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/item_classification_fixed.yaml
+  overrides:
+    objects:
+      steamer:
+        placement:
+          xy: [0.1626, -0.0943]
+          quaternion_wxyz: [0.492271647, 0.0, 0.0, 0.870441627]
+      plate:
+        placement:
+          xy: [-0.20878, -0.10313]
+      drumstick:
+        placement:
+          xy: [0.43505, 0.14881]
+          quaternion_wxyz: [0.687900888, 0.0, 0.0, 0.725804635]
+      bun:
+        placement:
+          xy: [0.19753, 0.12157]
+      bread:
+        placement:
+          xy: [-0.0918, 0.13079]
+          quaternion_wxyz: [0.668152819, 0.0, 0.0, 0.744024066]
+      bear:
+        placement:
+          xy: [-0.44616, 0.22704]
+          quaternion_wxyz: [-0.147001023, 0.147001023, -0.691657935, 0.691657935]
+      pig:
+        placement:
+          xy: [-0.27144, 0.18272]
+          quaternion_wxyz: [0.683351971, 0.0, 0.0, 0.730089093]
+task:
+  ref: ../../../../tasks/item_classification_fixed.yaml
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6500
+    seed: 0
+output:
+  root: outputs/evaluation/item_classification_fixed/pi05_sync-id/01

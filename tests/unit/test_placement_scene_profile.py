@@ -123,7 +123,7 @@ def test_background_scale_reaches_usd_spawner():
 
 
 def test_background_requires_a_static_anchor():
-    source = ROOT / 'config/experiments/evaluation/press_button_fixed/07.json'
+    source = ROOT / 'config/experiments/evaluation/press_button_fixed/pi05_sync-id/06.yaml'
     resolved = resolve_experiment(source)
     background = resolved['sections']['scene']['simulation']['background']
     for name in ('missing', 'blue_button'):

@@ -1,0 +1,7 @@
+ref: initial_poses/real_eval_init_pose_2.yaml
+overrides:
+  name: press_button
+  instruction: 按下按钮
+  success:
+    predicates: []
+  reset: null

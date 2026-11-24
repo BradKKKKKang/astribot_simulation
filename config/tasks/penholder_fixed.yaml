@@ -1,0 +1,35 @@
+ref: initial_poses/real_eval_init_pose.yaml
+overrides:
+  name: penholder
+  instruction: 拿起笔放进笔筒
+  reset: null
+  stage_order: [pick_pen, place_pen]
+  stages:
+    pick_pen:
+      success:
+        predicates:
+        - id: pen_lifted
+          kind: object_in_region
+          object: pen
+          region: lifted_pen
+    place_pen:
+      success:
+        mode: all
+        predicates:
+        - id: pen_inside_holder
+          kind: object_relative_region
+          object: pen
+          relative_to: penholder
+          point: [0, 0, -0.075]
+          min: [-0.043, -0.043, -0.05]
+          max: [0.043, 0.043, 0.04]
+          min_axis_dot: 0.8
+  success:
+    mode: all
+    predicates:
+    - id: pick_pen
+      kind: stage
+      stage: pick_pen
+    - id: place_pen
+      kind: stage
+      stage: place_pen

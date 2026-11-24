@@ -1,0 +1,37 @@
+schema_version: 4
+kind: evaluation
+name: press_button_fixed_pi05_sync_id_07
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/press_button_fixed.yaml
+  overrides:
+    objects:
+      blue_button:
+        placement:
+          xy: [0.01692, -0.1226]
+      red_button:
+        placement:
+          xy: [0.25349, -0.04275]
+      yellow_button:
+        placement:
+          xy: [0.45884, -0.07682]
+task:
+  ref: ../../../../tasks/press_button_fixed.yaml
+  overrides:
+    initial_pose:
+      joint_targets_rad:
+        # Head correction relative to the shared pose-2 recording.
+        astribot_head: [-0.012526534121194168, 0.851917274206308]
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6500
+    seed: 0
+output:
+  root: outputs/evaluation/press_button_fixed/pi05_sync-id/07

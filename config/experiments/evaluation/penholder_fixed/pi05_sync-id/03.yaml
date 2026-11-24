@@ -1,0 +1,30 @@
+schema_version: 4
+kind: evaluation
+name: penholder_fixed_pi05_sync_id_03
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/penholder_fixed.yaml
+  overrides:
+    objects:
+      penholder:
+        placement:
+          xy: [0.0455, 0.0466]
+      pen:
+        placement:
+          xy: [0.48005, 0.07645]
+          quaternion_wxyz: [0.366253105, -0.604862516, 0.366253105, 0.604862516]
+task:
+  ref: ../../../../tasks/penholder_fixed.yaml
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 2000
+    seed: 0
+output:
+  root: outputs/evaluation/penholder_fixed/pi05_sync-id/03

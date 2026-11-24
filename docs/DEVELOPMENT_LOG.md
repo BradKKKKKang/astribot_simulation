@@ -2,6 +2,12 @@
 
 本日志供agent记录工作内容。最新改动放在文档最前面。
 
+## 2026-11-24 — Refresh three fixed Real Eval layouts
+
+Penholder, item classification and press button now each have ten YAML members in recording order and a sibling-style batch manifest under `pi05_sync-id/`. All 30 reset head frames matched the recorded RGB24 digests. The shared table, fixed S1 base and recorded initial poses are referenced from YAML. Penholder retains the lift and insertion predicates. Press button retains its episode 07 head correction.
+
+Isolated Isaac Lab PhysX resets restored all 30 layouts, joint targets and first head/wrist observations. At 1280 × 720 the median distance between rendered and recorded colored button centers was 1.0 px (maximum 1.6 px across 30 caps). The steamer and plate contour centers were within 2.1 px across the ten classification layouts. Occluded object locations use registered later views. These measurements cover initial placement. The model policy was not run.
+
 ## 2026-11-23 Match the tabletop evaluation station to head-camera references
 
 Rigid and cloth tabletop evaluations share a table-mounted visual fixture. Its
