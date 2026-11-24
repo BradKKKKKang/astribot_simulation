@@ -1,4 +1,4 @@
-ref: fixed_eval_initial_pose.yaml
+ref: initial_poses/real_eval_init_pose_2.yaml
 overrides:
   name: put_seal_back
   instruction: 将木印章移到蓝垫，再放回原来的绿垫。

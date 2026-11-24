@@ -170,6 +170,8 @@ The four YAML sets reference shared scenes in `config/scenes/<task>_fixed.yaml` 
 
 Cap pen and hit the block use `real_eval_init_pose.hdf5` (pose 1). Swap food v2 and put block back inherit `real_eval_init_pose_2.hdf5` (pose 2) from the [shared selector](../config/tasks/fixed_eval_initial_pose.yaml). Each selection applies to all ten episodes of its task.
 
+The wooden seal task selects pose 2 explicitly for its single scene and all ten fixed layouts. [Wooden seal task](../config/tasks/wooden_seal_fixed.yaml)
+
 To change a task's initial pose, set the top-level `ref` in `config/tasks/<task>_fixed.yaml` to `initial_poses/real_eval_init_pose.yaml`, `initial_poses/real_eval_init_pose_2.yaml` or `fixed_eval_initial_pose.yaml` to inherit the shared selector. The presets store frame 0 for the torso, arms, head and grippers, together with the HDF5 source path, dataset and file digest.
 
 Check a synchronized hammer placement and start it from the project environment.

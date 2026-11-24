@@ -1628,3 +1628,9 @@ pads, the blue pad and the seal disk, the mean absolute difference between
 real and rendered median RGB values in interior sample regions fell from
 25.5 to 1.1 on the 8-bit scale. The blue pad measured (125, 147, 156) against
 (124, 146, 156) in the real frame. The seal disk measured (164, 127, 98) in both.
+
+## 2026-11-24 — Wooden seal recorded robot pose
+
+The wooden seal task now references the pose 2 preset directly. The single
+experiment and all ten fixed batch members resolve torso, arm, head and
+gripper targets equal to frame 0 of `real_eval_init_pose_2.hdf5`.
