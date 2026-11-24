@@ -6,12 +6,12 @@ from .poses import pose_from_isaac, pose_to_isaac, quat_wxyz_to_xyzw
 
 def attach_scene_objects(scene_cfg, specifications):
     """The Isaac USD file spawner authors a reference at each placed instance."""
-    runtime = {key: {} for key in ('static', 'dynamic', 'deformable', 'cable')}
+    runtime = {key: {} for key in ('static', 'kinematic', 'dynamic', 'deformable', 'cable')}
     if not specifications:
         return runtime
     from isaaclab.assets import AssetBaseCfg, CableObjectCfg, DeformableObjectCfg, RigidObjectCfg
     from isaaclab.sim import UsdFileCfg
-    classes = {'static': AssetBaseCfg, 'dynamic': RigidObjectCfg, 'cloth': DeformableObjectCfg,
+    classes = {'static': AssetBaseCfg, 'kinematic': RigidObjectCfg, 'dynamic': RigidObjectCfg, 'cloth': DeformableObjectCfg,
                'deformable': DeformableObjectCfg, 'cable': CableObjectCfg}
     for spec in specifications:
         name, asset, pose = spec['name'], spec['asset'], spec['pose_world']
@@ -23,7 +23,7 @@ def attach_scene_objects(scene_cfg, specifications):
         key = 'scene_object_' + name
         if body == 'static':
             runtime['static'][name] = '/World/envs/env_0/' + name
-        elif body == 'dynamic':
+        elif body in ('dynamic', 'kinematic'):
             runtime[body][name] = key
         else:
             if asset['preset'] == 'physx_xpbd':
@@ -49,6 +49,12 @@ def reset_cable(body, initial, target):
     body.reset()
 
 
+def _rigid_body_keys(runtime):
+    for kind in ('dynamic', 'kinematic'):
+        for name, key in runtime.get(kind, {}).items():
+            yield name, key, kind
+
+
 def reset_scene_objects(scene, runtime, *, sampled=None):
     for name, entry in runtime.get('cable', {}).items():
         if sampled is None or name in sampled:
@@ -56,7 +62,7 @@ def reset_scene_objects(scene, runtime, *, sampled=None):
     if runtime.get('deformable'):
         from .isaac_deformable_object import reset_deformable_objects
         reset_deformable_objects(scene, runtime['deformable'], sampled)
-    for name, key in runtime['dynamic'].items():
+    for name, key, kind in _rigid_body_keys(runtime):
         if sampled is not None and name not in sampled:
             continue
         body = scene[key]
@@ -66,7 +72,8 @@ def reset_scene_objects(scene, runtime, *, sampled=None):
             pose = pose.new_tensor(pose_to_isaac(sampled[name]['pose_world'])).reshape(1, 7)
             velocity = velocity.new_zeros(velocity.shape)
         body.write_root_pose_to_sim(pose)
-        body.write_root_velocity_to_sim(velocity)
+        if kind == 'dynamic':
+            body.write_root_velocity_to_sim(velocity)
         body.reset()
 
 
@@ -94,7 +101,7 @@ def read_scene_object_states(scene, runtime):
             quaternion = transform.ExtractRotationQuat()
             objects[name] = {'pose_world': [*transform.ExtractTranslation(), quaternion.GetReal(),
                                            *quaternion.GetImaginary()], 'source': 'isaac_usd_stage'}
-    for name, key in runtime['dynamic'].items():
+    for name, key, _ in _rigid_body_keys(runtime):
         objects[name] = {'pose_world': pose_from_isaac(scene[key].data.root_link_pose_w.torch[0].cpu().numpy()).tolist(),
                          'source': 'isaaclab_rigid_object'}
     return objects

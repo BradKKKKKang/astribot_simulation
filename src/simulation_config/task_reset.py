@@ -62,8 +62,8 @@ def validate_task_reset(scene, reset):
         raise ValueError('task.reset requires an asset support surface')
     owner, surface_name = surface.split('.', 1)
     support = scene.get('objects', {}).get(owner, {}).get('asset', {})
-    if support.get('physics', {}).get('body_type') != 'static' or surface_name not in support.get('surfaces', {}):
-        raise ValueError('task.reset requires a static asset support surface')
+    if support.get('physics', {}).get('body_type') not in ('static', 'kinematic') or surface_name not in support.get('surfaces', {}):
+        raise ValueError('task.reset requires a static or kinematic asset support surface')
     sample_counts = set()
     for name in names:
         obj = scene.get('objects', {}).get(name, {})

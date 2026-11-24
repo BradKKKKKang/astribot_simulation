@@ -1,0 +1,35 @@
+# Default pad and seal placement is recorded episode 00.
+ref: fixed_eval_table.yaml
+overrides:
+  name: wooden_seal
+  objects:
+    table:
+      # Align the shared bench to the panel and pad outlines in the head frame.
+      placement:
+        xy: [0.6343, 0.0247]
+        quaternion_wxyz: [0.710535, 0, 0, 0.703662]
+    green_left:
+      asset: {id: green_mouse_pad}
+      roles: [support]
+      scale: [0.215, 0.215, 0.215]
+      placement: {frame: table.tabletop, xy: [0.353, 0.121], grounding: geometry_min}
+    green_middle:
+      asset: {id: green_mouse_pad}
+      roles: [support]
+      scale: [0.215, 0.215, 0.215]
+      placement: {frame: table.tabletop, xy: [-0.010, 0.162], grounding: geometry_min}
+    green_right:
+      asset: {id: green_mouse_pad}
+      roles: [support]
+      scale: [0.215, 0.215, 0.215]
+      placement: {frame: table.tabletop, xy: [-0.353, 0.088], grounding: geometry_min}
+    blue:
+      asset: {id: blue_mouse_pad}
+      roles: [support]
+      scale: [0.215, 0.215, 0.215]
+      placement: {frame: table.tabletop, xy: [-0.049, -0.134], grounding: geometry_min}
+    wooden_seal:
+      asset: {id: wooden_seal}
+      roles: [handled_object]
+      scale: [0.11, 0.11, 0.11]
+      placement: {frame: green_left.top, xy: [0.004, -0.014], grounding: geometry_min}

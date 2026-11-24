@@ -1,0 +1,156 @@
+{
+  "source_task": "real_eval-put_seal_back-pi05_sync-id",
+  "method": "Each head frame is rectified to the shared tabletop using its four panel corners. Pad centers are circle fits to color contours in the tabletop plane. The seal footprint is estimated from its disk contour with a height correction. Episode 00 retains the original reference-aligned layout.",
+  "layouts": [
+    {
+      "config": "pi05_sync-id/00.yaml",
+      "episode": 0,
+      "head_frame": 0,
+      "sha256_rgb24": "cad6e9c367fd285668f6dd8efd3c531e07fa60192a356a8d6fe570123bb2176d",
+      "table_corners_tl_tr_br_bl_px": [[131.7, 90.4], [1086.0, 88.4], [1263.5, 571.3], [-70.4, 569.2]],
+      "object_bbox_xywh_px": {
+        "green_left": [150, 302, 218, 189],
+        "green_middle": [500, 334, 210, 194],
+        "green_right": [828, 274, 212, 180],
+        "blue": [554, 126, 180, 146],
+        "wooden_seal": [196, 326, 110, 94]
+      },
+      "starting_pad": "green_left"
+    },
+    {
+      "config": "pi05_sync-id/01.yaml",
+      "episode": 1,
+      "head_frame": 0,
+      "sha256_rgb24": "c19948582de95a3fc0ffd551ed76c4430c962277ea827b8d16211e09fc4ad249",
+      "table_corners_tl_tr_br_bl_px": [[123.7, 107.0], [1072.0, 97.4], [1255.1, 575.2], [-78.5, 586.6]],
+      "object_bbox_xywh_px": {
+        "green_left": [158, 282, 212, 178],
+        "green_middle": [518, 320, 206, 187],
+        "green_right": [810, 330, 218, 189],
+        "blue": [546, 138, 178, 142],
+        "wooden_seal": [208, 314, 108, 90]
+      },
+      "starting_pad": "green_left"
+    },
+    {
+      "config": "pi05_sync-id/02.yaml",
+      "episode": 2,
+      "head_frame": 0,
+      "sha256_rgb24": "42d73234e17ae91a061d5b99b7f0dedc60b166ab042ffc935501eb2f7a2114b4",
+      "table_corners_tl_tr_br_bl_px": [[127.5, 98.0], [1078.7, 91.6], [1258.8, 572.2], [-73.6, 575.4]],
+      "object_bbox_xywh_px": {
+        "green_left": [208, 274, 209, 178],
+        "green_middle": [484, 308, 206, 186],
+        "green_right": [836, 252, 206, 170],
+        "blue": [550, 120, 178, 140],
+        "wooden_seal": [254, 304, 108, 92]
+      },
+      "starting_pad": "green_left"
+    },
+    {
+      "config": "pi05_sync-id/03.yaml",
+      "episode": 3,
+      "head_frame": 0,
+      "sha256_rgb24": "05baa42ab3ecd18813231d531aae0b79ba622c7676696a446099229516471fa8",
+      "table_corners_tl_tr_br_bl_px": [[129.7, 97.8], [1082.0, 93.0], [1260.9, 574.8], [-72.6, 576.1]],
+      "object_bbox_xywh_px": {
+        "green_left": [208, 274, 210, 178],
+        "green_middle": [486, 310, 206, 185],
+        "green_right": [836, 254, 204, 174],
+        "blue": [552, 122, 178, 138],
+        "wooden_seal": [536, 342, 100, 94]
+      },
+      "starting_pad": "green_middle"
+    },
+    {
+      "config": "pi05_sync-id/04.yaml",
+      "episode": 4,
+      "head_frame": 0,
+      "sha256_rgb24": "a0b054130a5f22cad287ec634a019738b1869efb3e3b8ce21179afc6a867fb47",
+      "table_corners_tl_tr_br_bl_px": [[126.4, 99.4], [1077.3, 92.5], [1258.3, 573.3], [-74.7, 577.1]],
+      "object_bbox_xywh_px": {
+        "green_left": [208, 284, 212, 180],
+        "green_middle": [466, 300, 203, 182],
+        "green_right": [804, 285, 210, 183],
+        "blue": [492, 112, 175, 137],
+        "wooden_seal": [516, 330, 100, 90]
+      },
+      "starting_pad": "green_middle"
+    },
+    {
+      "config": "pi05_sync-id/05.yaml",
+      "episode": 5,
+      "head_frame": 0,
+      "sha256_rgb24": "cfbb8a85f31376cd62fe8cc68fe4f1de3356dc4083bf1a7bc3fd421f546c03ed",
+      "table_corners_tl_tr_br_bl_px": [[124.5, 104.1], [1072.5, 94.5], [1255.3, 572.4], [-76.1, 582.5]],
+      "object_bbox_xywh_px": {
+        "green_left": [176, 298, 212, 182],
+        "green_middle": [544, 297, 203, 182],
+        "green_right": [788, 262, 204, 174],
+        "blue": [532, 112, 176, 138],
+        "wooden_seal": [840, 292, 104, 92]
+      },
+      "starting_pad": "green_right"
+    },
+    {
+      "config": "pi05_sync-id/06.yaml",
+      "episode": 6,
+      "head_frame": 0,
+      "sha256_rgb24": "bc06f82e02f9117bf6e917b720f087450fa1f6affe5335aeab9e32be26e8e70b",
+      "table_corners_tl_tr_br_bl_px": [[128.7, 96.9], [1082.1, 91.9], [1262.4, 575.3], [-71.7, 571.3]],
+      "object_bbox_xywh_px": {
+        "green_left": [186, 294, 210, 184],
+        "green_middle": [440, 320, 209, 188],
+        "green_right": [846, 308, 216, 192],
+        "blue": [554, 130, 182, 142],
+        "wooden_seal": [896, 336, 110, 96]
+      },
+      "starting_pad": "green_right"
+    },
+    {
+      "config": "pi05_sync-id/07.yaml",
+      "episode": 7,
+      "head_frame": 0,
+      "sha256_rgb24": "f6d6041dcf3d952dac60de772c4eff7429eabec06b360ad00b72c1f3290c7f6c",
+      "table_corners_tl_tr_br_bl_px": [[119.8, 103.9], [1069.2, 92.1], [1252.2, 568.5], [-80.6, 585.2]],
+      "object_bbox_xywh_px": {
+        "green_left": [128, 300, 216, 184],
+        "green_middle": [572, 324, 206, 190],
+        "green_right": [868, 254, 208, 174],
+        "blue": [548, 132, 178, 142],
+        "wooden_seal": [924, 288, 104, 94]
+      },
+      "starting_pad": "green_right"
+    },
+    {
+      "config": "pi05_sync-id/08.yaml",
+      "episode": 8,
+      "head_frame": 0,
+      "sha256_rgb24": "e09dbfabb11bd70e8a98e17e96a0a898be5f1deb2c33cc3623be9fad5ab2425c",
+      "table_corners_tl_tr_br_bl_px": [[117.5, 103.8], [1068.0, 90.9], [1251.7, 567.8], [-81.9, 586.1]],
+      "object_bbox_xywh_px": {
+        "green_left": [204, 302, 214, 184],
+        "green_middle": [498, 330, 206, 190],
+        "green_right": [852, 312, 216, 192],
+        "blue": [500, 124, 180, 138],
+        "wooden_seal": [910, 346, 110, 96]
+      },
+      "starting_pad": "green_right"
+    },
+    {
+      "config": "pi05_sync-id/09.yaml",
+      "episode": 9,
+      "head_frame": 0,
+      "sha256_rgb24": "efdceab889bc0a7e95f7159f018b3cbb0be7989f6f0128624039c18aa8139669",
+      "table_corners_tl_tr_br_bl_px": [[109.8, 94.8], [1065.4, 78.1], [1247.5, 554.1], [-85.2, 579.9]],
+      "object_bbox_xywh_px": {
+        "green_left": [218, 310, 214, 190],
+        "green_middle": [492, 326, 208, 192],
+        "green_right": [892, 280, 214, 184],
+        "blue": [460, 124, 180, 145],
+        "wooden_seal": [264, 344, 110, 98]
+      },
+      "starting_pad": "green_left"
+    }
+  ]
+}

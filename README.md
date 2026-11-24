@@ -573,6 +573,28 @@ The experiment's `runtime` section is optional and may be `{}`. Without runtime
 overrides, simulation settings come from the robot's referenced configuration;
 no separate runtime file is required.
 
+The [wooden seal scene](config/experiments/evaluation/wooden_seal.yaml) reproduces
+the initial layout of `real_eval-put_seal_back-pi05_sync-id` episode 0. The seal
+starts on the left green pad. The task moves it to the blue pad and returns it
+to its starting pad. For all ten recorded layouts, select
+`simulation/wooden_seal_fixed_batch` in Atlas. The [batch manifest](config/experiments/evaluation/wooden_seal_fixed/pi05_sync-id/batch.json)
+lists episodes 00–09 in recording order. Each reset restores all four pads and
+the seal. Open the single scene with the standard evaluation launcher.
+
+```bash
+python astribot_simulation_integrate.py --config config/experiments/evaluation/wooden_seal.yaml
+```
+
+For a geometry-only catalog or an older build with static pads, build the
+physics layers from those USD files once in the Isaac Lab environment.
+
+```bash
+for asset in green_mouse_pad blue_mouse_pad wooden_seal; do
+  python -m src.sim_assets_tools.build_usd --config "config/assets/${asset}.json" \
+    --geometry "$HOME/assets/usd/${asset}_geom.usd"
+done
+```
+
 For a fixed, unfolded T-shirt centered on the table, with its collar pointing
 to the robot's right (world −Y), use the YAML experiment:
 

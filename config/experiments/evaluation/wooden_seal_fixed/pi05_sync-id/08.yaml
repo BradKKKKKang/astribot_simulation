@@ -1,0 +1,27 @@
+schema_version: 4
+kind: evaluation
+name: wooden_seal_fixed_pi05_sync_id_08
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/wooden_seal_fixed.yaml
+  overrides:
+    objects:
+      green_left:
+        placement: {xy: [0.2897, 0.1092]}
+      green_middle:
+        placement: {xy: [-0.0141, 0.1488]}
+      green_right:
+        placement: {xy: [-0.3835, 0.1362]}
+      blue:
+        placement: {xy: [0.0012, -0.1569]}
+      wooden_seal:
+        placement: {frame: green_right.top, xy: [0.0016, -0.0057]}
+task:
+  ref: ../../../../tasks/wooden_seal_fixed.yaml
+runtime:
+  simulation: {physics_preset: physx_xpbd, dt: 0.01, frame_skip: 1}
+  evaluation: {episodes: 1, max_steps: 4500, seed: 0}
+output: {root: outputs/evaluation/wooden_seal_fixed/pi05_sync-id/08}

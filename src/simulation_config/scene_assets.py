@@ -94,7 +94,7 @@ def validate_asset(asset):
     physics = asset.get('physics', {})
     if physics:
         _fields(physics, {'body_type','collision','mass','friction','restitution'}, 'asset.physics')
-        if physics.get('body_type') not in ('static','dynamic'):
+        if physics.get('body_type') not in ('static', 'kinematic', 'dynamic'):
             raise ValueError('use deformable.kind for flexible assets')
         if physics.get('collision') not in ('triangle_mesh','convex_hull','sdf'):
             raise ValueError('unsupported rigid collision representation')
@@ -310,8 +310,8 @@ def resolve_scene_objects(scene):
             surface = item['asset'].get('surfaces', {}).get(surface_name)
             if surface is None:
                 raise ValueError('unknown asset support surface: ' + name)
-            if item['asset']['physics']['body_type'] != 'static':
-                raise ValueError('support placement requires a static support asset')
+            if item['asset']['physics']['body_type'] not in ('static', 'kinematic'):
+                raise ValueError('support placement requires a static or kinematic support asset')
             scale = np.array(item['scale'])
             if not np.allclose(surface['quaternion_wxyz'], [1, 0, 0, 0]):
                 if not np.allclose(scale, scale[0]):

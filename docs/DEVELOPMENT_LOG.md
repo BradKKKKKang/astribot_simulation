@@ -1583,3 +1583,33 @@ existing release test. These measurements describe this material configuration
 and trajectory. The native timing counter accumulated about 50.6 minutes for
 11.91 simulated seconds on an RTX 4090, including an overlapping short trial
 on the same GPU. The archived VBD run has no comparable isolated timing.
+
+## 2026-11-24 — Wooden seal return scene
+
+The wooden seal experiment uses the shared fixed S1, recorded pose 2 and white
+evaluation bench. Pad sizes and positions were estimated from the table outline
+and pad contours in head frame 0 of `real_eval-put_seal_back-pi05_sync-id`,
+episode 0. The three green pads and the blue pad provide fixed contact surfaces.
+The seal starts upright on the left pad. Its 90 g mass and the friction
+coefficients are simulation estimates.
+
+Built physics layers against the published seal and pad geometry. The launcher
+resolved the scene in ordinary and managed configuration checks. In an isolated
+PhysX run, all three cameras returned RGB frames at their configured sizes.
+The seal moved less than 0.1 mm over 100 idle steps and a second reset restored
+the initial object positions. The reference and simulation head views showed
+brighter pad colors with the supplied textures. This scene has no scoring
+predicates or recorded grasp validation.
+
+## 2026-11-24 — Wooden seal fixed batch
+
+The fixed batch follows head frame 0 of episodes 00–09 of
+`real_eval-put_seal_back-pi05_sync-id`. The annotations retain the table
+corners, object bounds and source frame digest for each layout. The pads are
+kinematic rigid bodies so a reset can reposition them and the seal can rest on
+their collision surfaces. All ten layouts share the S1, table, task instruction
+and 4500-step per-episode budget.
+
+An isolated Isaac/PhysX run verified ten successive resets and the three RGB
+cameras in one instance. A second run stepped each layout 100 times and checked
+that each pad stayed within 0.1 mm of its target and the seal within 4 mm.

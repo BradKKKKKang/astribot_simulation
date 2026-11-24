@@ -1,0 +1,19 @@
+# Layout estimated from the head camera at frame 0 of
+# real_eval-put_seal_back-pi05_sync-id, episode 0. Table +X is robot left.
+schema_version: 4
+kind: evaluation
+name: wooden_seal
+robot:
+  ref: ../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../scenes/wooden_seal_fixed.yaml
+task:
+  ref: ../../tasks/wooden_seal_fixed.yaml
+  overrides:
+    instruction: 将木印章从左侧绿垫移到蓝垫，再放回原来的绿垫。
+runtime:
+  simulation: {physics_preset: physx_xpbd, dt: 0.01, frame_skip: 1}
+  evaluation: {episodes: 1, max_steps: 4500, seed: 0}
+output: {root: outputs/evaluation/wooden_seal}

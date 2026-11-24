@@ -27,7 +27,7 @@ def rigid(stage, physics, preset):
     if physics['body_type'] == 'dynamic':
         UsdPhysics.RigidBodyAPI.Apply(root).CreateRigidBodyEnabledAttr(True)
         UsdPhysics.MassAPI.Apply(root).CreateMassAttr(physics['mass'])
-    elif preset == 'newton_vbd':
+    elif physics['body_type'] == 'kinematic' or preset == 'newton_vbd':
         # A fixed body can be shared with the particle solver as a kinematic
         # proxy. Anonymous static shapes cannot be selected by a coupler mapping.
         UsdPhysics.RigidBodyAPI.Apply(root).CreateKinematicEnabledAttr(True)

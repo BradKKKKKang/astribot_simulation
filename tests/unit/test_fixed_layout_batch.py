@@ -16,6 +16,7 @@ CONFIGS = Path(__file__).resolve().parents[2] / 'config/experiments/evaluation'
 
 
 @pytest.mark.parametrize('directory,steps', [
+    ('wooden_seal_fixed/pi05_sync-id', 4500),
     ('penholder_fixed', 2000), ('item_classification_fixed', 6500), ('press_button_fixed', 6500),
     ('cap_pen_fixed/pi05_sync-id', 3000), ('hit_the_block_fixed/pi05_sync-id', 3000),
     ('put_block_back_fixed/pi05_sync-id', 3000), ('swap_food_v2_fixed/pi05_sync-id', 3000),
@@ -39,6 +40,20 @@ def test_shipped_batches_pin_ten_ordered_single_layouts(directory, steps):
     for options in controller.reset_options:
         assert 'table' not in options['fixed_layout']['objects']
     assert controller.reset_options[0] != controller.reset_options[1]
+
+
+def test_wooden_seal_batch_restores_pads_and_recorded_starting_surface():
+    batch = resolve_experiment(CONFIGS / 'wooden_seal_fixed/pi05_sync-id/batch.json')
+    controller = ManagedEvaluation(batch)
+    starts = ['left'] * 3 + ['middle'] * 2 + ['right'] * 4 + ['left']
+    assert len(batch['members']) == len(controller.reset_options) == len(starts)
+    for member, options, side in zip(batch['members'], controller.reset_options, starts):
+        objects = member['sections']['scene']['objects']
+        poses = options['fixed_layout']['objects']
+        assert set(poses) == {'green_left', 'green_middle', 'green_right', 'blue', 'wooden_seal'}
+        assert objects['wooden_seal']['placement']['frame'] == f'green_{side}.top'
+        for name in poses.keys() - {'wooden_seal'}:
+            assert objects[name]['asset']['physics']['body_type'] == 'kinematic'
 
 
 def two_pen_layouts(tmp_path):
