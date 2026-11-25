@@ -17,6 +17,7 @@ CONFIGS = Path(__file__).resolve().parents[2] / 'config/experiments/evaluation'
 
 
 @pytest.mark.parametrize('directory,steps', [
+    ('build_with_blocks_fixed/pi05_sync-id', 8000),
     ('wooden_seal_fixed/pi05_sync-id', 4500),
     ('penholder_fixed/pi05_sync-id', 2000), ('item_classification_fixed/pi05_sync-id', 6500),
     ('press_button_fixed/pi05_sync-id', 6500),

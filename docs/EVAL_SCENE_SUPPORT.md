@@ -152,10 +152,11 @@ rendering, policy performance or real hardware.
 
 ## Fixed layouts from Real Eval
 
-All seven fixed task sets use episodes 0–9 of the `pi05_sync-id` recordings. The annotations identify the source HDF5 and the SHA-256 of the decoded 1280 × 720 RGB24 head frame at time zero. [Real Eval Records](http://10.11.13.76:8080/)
+The fixed task sets below use episodes 0–9 of the `pi05_sync-id` recordings. The annotations identify the source HDF5 and the SHA-256 of the decoded 1280 × 720 RGB24 head frame at time zero. [Real Eval Records](http://10.11.13.76:8080/)
 
 | Task | Config for episode 0 | Source annotations |
 | --- | --- | --- |
+| Build with blocks | [00.yaml](../config/experiments/evaluation/build_with_blocks_fixed/pi05_sync-id/00.yaml) | [Six block outlines and registered views](../config/experiments/evaluation/build_with_blocks_fixed/review/annotations.json) |
 | Hit the block (`hammer_under_box_hit_cuboid`) | [00.yaml](../config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml) | [Both covers, green block and hammer reveal](../config/experiments/evaluation/hit_the_block_fixed/review/annotations.json) |
 | Cap pen | [00.yaml](../config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/00.yaml) | [Pen and cap](../config/experiments/evaluation/cap_pen_fixed/review/annotations.json) |
 | Swap food v2 | [00.yaml](../config/experiments/evaluation/swap_food_v2_fixed/pi05_sync-id/00.yaml) | [Food centers and plate occupancy](../config/experiments/evaluation/swap_food_v2_fixed/review/annotations.json) |
@@ -163,6 +164,8 @@ All seven fixed task sets use episodes 0–9 of the `pi05_sync-id` recordings. T
 | Penholder | [00.yaml](../config/experiments/evaluation/penholder_fixed/pi05_sync-id/00.yaml) | [Pen endpoints and holder outline](../config/experiments/evaluation/penholder_fixed/review/annotations.json) |
 | Press button | [00.yaml](../config/experiments/evaluation/press_button_fixed/pi05_sync-id/00.yaml) | [Colored button caps](../config/experiments/evaluation/press_button_fixed/review/annotations.json) |
 | Item classification | [00.yaml](../config/experiments/evaluation/item_classification_fixed/pi05_sync-id/00.yaml) | [Object outlines and registered views](../config/experiments/evaluation/item_classification_fixed/review/annotations.json) |
+
+Build with blocks uses recorded pose 1 and the shared 1.24 × 0.62 m bench. Each member restores six movable pieces, including two instances of the cube. The table pose is fitted across the ten reset frames. Each layout uses its own table corners, calibrated head-camera intrinsics and projected block silhouettes to estimate tabletop XY and yaw. For occluded pieces, the annotations give the time and homography of the supplementary head frame. Silhouette symmetry limits heading estimates. The longest dimensions baked into the USDs are 29 mm for the cube, 91 mm for the marked foundation, 90 mm for the long plank, 56 mm for the short plank and 53 mm for the triangular prism. The rigid profiles estimate mass from those dimensions and an assumed wood density of 650 kg/m³. The batch allows 8,000 steps (80 s) per layout and uses empty success predicates.
 
 The numbered YAML members map directly to recording episodes 0–9. Each batch manifest is in the same `pi05_sync-id/` directory. The members reference their task-specific scene and task YAML, the shared fixed S1 robot and the [fixed base placement](../config/robots/astribot_s1_fixed_base.yaml).
 

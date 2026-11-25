@@ -1,0 +1,32 @@
+ref: fixed_eval_table.yaml
+overrides:
+  name: build_with_blocks_fixed
+  objects:
+    table:
+      placement:
+        xy: [0.63001, 0.02692]
+        quaternion_wxyz: [0.70703567, 0, 0, 0.70717789]
+    foundation:
+      asset: {id: wooden_foundation_cube}
+      roles: [support, handled_object]
+      placement: {frame: table.tabletop, grounding: geometry_min, clearance: 0.001}
+    cube_left:
+      asset: {id: wooden_cube}
+      roles: [handled_object]
+      placement: {frame: table.tabletop, grounding: geometry_min, clearance: 0.001}
+    cube_right:
+      asset: {id: wooden_cube}
+      roles: [handled_object]
+      placement: {frame: table.tabletop, grounding: geometry_min, clearance: 0.001}
+    long:
+      asset: {id: wooden_long_cube}
+      roles: [handled_object]
+      placement: {frame: table.tabletop, grounding: geometry_min, clearance: 0.001}
+    short:
+      asset: {id: wooden_short_cube}
+      roles: [handled_object]
+      placement: {frame: table.tabletop, grounding: geometry_min, clearance: 0.001}
+    triangle:
+      asset: {id: wooden_triangle}
+      roles: [handled_object]
+      placement: {frame: table.tabletop, grounding: geometry_min, clearance: 0.001}

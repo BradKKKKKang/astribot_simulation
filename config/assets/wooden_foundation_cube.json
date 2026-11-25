@@ -1,0 +1,30 @@
+{
+  "name": "wooden_foundation_cube",
+  "source": {
+    "path": "/home/zihengkang/assets/wooden_foundation_cube.glb",
+    "sha256": "d226a0dcdbd885a04c7c05247f6baa274576ae718814ce909782c7f2e07e1a24"
+  },
+  "source_transform": {
+    "scale": [
+      0.091,
+      0.091,
+      0.091
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "convex_hull",
+    "mass": 0.0148,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

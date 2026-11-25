@@ -1640,3 +1640,9 @@ real and rendered median RGB values in interior sample regions fell from
 The wooden seal task now references the pose 2 preset directly. The single
 experiment and all ten fixed batch members resolve torso, arm, head and
 gripper targets equal to frame 0 of `real_eval_init_pose_2.hdf5`.
+
+## 2026-11-25 — Build with blocks fixed batch
+
+Built five textured rigid-body assets from their pinned GLBs with the USD catalog compiler. Each profile bakes a uniform metric scale and supplies a dynamic convex-hull collider for PhysX and Newton. The ten synchronized recordings provide six starting pieces per episode, including two instances of the cube. The fixed scene inherits the evaluation bench and the task selects recorded S1 pose 1. The layout annotations link each source HDF5 to the decoded head-frame hash, table corners, piece outlines and registered supplementary views.
+
+Checked all five new catalog records, their layer and texture hashes, all ten standalone configs and the managed batch. In one isolated PhysX instance, each reset restored the six target poses and recorded joints and returned RGB from all three cameras. Over 50 steps holding the initial joint targets the largest piece displacement was 1.32 mm. The new batch regression passed. The wider fixed-batch suite also reported two existing budget mismatches in cap pen and wooden seal. Policy inference and automatic success scoring were outside this check.

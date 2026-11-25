@@ -1,0 +1,6 @@
+ref: initial_poses/real_eval_init_pose.yaml
+overrides:
+  name: build_with_blocks
+  instruction: 在带红白标签的底座上搭积木。
+  reset: null
+  success: {predicates: []}

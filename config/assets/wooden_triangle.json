@@ -1,0 +1,30 @@
+{
+  "name": "wooden_triangle",
+  "source": {
+    "path": "/home/zihengkang/assets/wooden_triangle.glb",
+    "sha256": "0365df9c7b9917d445883dfababfcf2a59734f4bf1ca23594633e2bf89c51786"
+  },
+  "source_transform": {
+    "scale": [
+      0.053,
+      0.053,
+      0.053
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "convex_hull",
+    "mass": 0.0154,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

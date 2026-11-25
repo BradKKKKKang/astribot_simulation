@@ -1,0 +1,30 @@
+{
+  "name": "wooden_long_cube",
+  "source": {
+    "path": "/home/zihengkang/assets/wooden_long_cube.glb",
+    "sha256": "0bb715674a40eeb48bff9f64700ed9e74d8834a5c2eb5dfc3bdc9556dc91d570"
+  },
+  "source_transform": {
+    "scale": [
+      0.09,
+      0.09,
+      0.09
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "dynamic",
+    "collision": "convex_hull",
+    "mass": 0.0147,
+    "friction": 0.65,
+    "restitution": 0
+  }
+}

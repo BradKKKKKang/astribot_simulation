@@ -1,0 +1,29 @@
+schema_version: 4
+kind: evaluation
+name: build_with_blocks_fixed_pi05_sync_id_01
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/build_with_blocks_fixed.yaml
+  overrides:
+    objects:
+      foundation:
+        placement: {xy: [0.16575, -0.03572], quaternion_wxyz: [0.99805947, 0, 0, -0.06226795]}
+      cube_left:
+        placement: {xy: [0.42194, 0.16729], quaternion_wxyz: [0.46375877, 0, 0, 0.88596151]}
+      cube_right:
+        placement: {xy: [0.24826, 0.13666], quaternion_wxyz: [0.99991666, 0, 0, -0.01291055]}
+      long:
+        placement: {xy: [-0.00952, 0.13996], quaternion_wxyz: [0.8665552, 0, 0, 0.49908125]}
+      short:
+        placement: {xy: [-0.43176, 0.15538], quaternion_wxyz: [0.71913557, 0, 0, 0.6948698]}
+      triangle:
+        placement: {xy: [-0.27669, 0.13678], quaternion_wxyz: [0.627532, 0, 0, 0.77859077]}
+task:
+  ref: ../../../../tasks/build_with_blocks_fixed.yaml
+runtime:
+  simulation: {physics_preset: physx_xpbd, dt: 0.01, frame_skip: 1}
+  evaluation: {episodes: 1, max_steps: 8000, seed: 0}
+output: {root: outputs/evaluation/build_with_blocks_fixed/pi05_sync-id/01}
