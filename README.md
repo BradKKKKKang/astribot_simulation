@@ -91,17 +91,80 @@ MJWarp drives the S1 articulation and sends its measured fingertip poses to VBD.
 VBD resolves full-surface contact against the finger distance fields. Cloth
 reaction forces are excluded from the position-controlled robot in this test.
 
+### Newton AGIPC cloth and the three-solver Blender demo
+
+Set `runtime.simulation.physics_preset: newton_agipc` to use GPU IPC for
+triangular cloth in Isaac Lab 3. The solver reads the same Newton USD material
+and topology as VBD. MJWarp advances S1. AGIPC owns the cloth vertices and
+computes cloth–cloth and cloth–rigid contact on the fine mesh. The navy towel
+benchmark sends measured fingertip poses to the cloth with one-way coupling.
+
+Install the optional sparse CUDA dependency inside the project's activated
+Python 3.12 environment:
+
+```bash
+uv pip install --python .venv/bin/python 'cupy-cuda13x>=14.2,<15'
+```
+
+To reproduce the Blender comparison in a fresh directory, prepare the geometry,
+author the two input physics layers, and record the same trajectory on all three
+solvers. Recording stores actual link poses and world-space vertex positions at
+20 Hz. The simulation runs at 100 Hz with four physics substeps.
+
+```bash
+out=outputs/navy_towel_blender
+python -m scripts.white_cloth_shake prepare --asset navy_towel --out "$out"
+for backend in physx vbd; do
+    python -m scripts.white_cloth_shake run "$backend" settle --out "$out"
+done
+python -m scripts.white_cloth_shake plan --out "$out"
+for backend in physx vbd agipc; do
+    python -m scripts.white_cloth_shake run "$backend" shake --out "$out" --capture
+done
+python -m scripts.white_cloth_shake export-render-robot --out "$out"
+```
+
+From the repository root on the machine with Blender and FFmpeg, render with
+Blender 4.2 LTS Cycles. Use the same mounted output directory in both environments.
+The three individual videos are in `<backend>/shake/blender.mp4`. The comparison
+command checks frame timing, trajectory identity, and the original grasp criteria.
+
+```bash
+out=outputs/navy_towel_blender
+for backend in physx vbd agipc; do
+    blender -b --python-exit-code 1 --python scripts/white_cloth_shake/blender_render.py -- "$out" "$backend"
+done
+python -m scripts.white_cloth_shake compare-blender --out "$out"
+```
+
+AGIPC evaluates a double-precision membrane and hinge bending energy, a logarithmic
+normal barrier, and regularized lagged friction. Swept point–triangle and
+edge–edge queries bound each line search. Each nonlinear iteration projects the
+fine system onto translation and affine modes, solves with PCG, and applies up to
+ten fine-grid corrections. Flat aggregates omit linearly dependent affine columns.
+The Newton public particle state uses float32. Solver statistics in `status.json`
+include the actual coarse-DoF range and substeps reaching the iteration cap.
+Algorithm reference: [Wang et al., SIGGRAPH 2026](https://doi.org/10.1145/3799902.3811199).
+
 ### StiffGIPC and Newton VBD on the dry navy towel
 
 The isolated towel demo can run the StiffGIPC 0.8.5.5 Python wheel as the cloth
-solver inside Isaac Lab's Newton proxy coupler. MJWarp advances the S1 at 400 Hz.
-Each physics step sends both measured fingertip poses to StiffGIPC and copies its
-simulated shell positions and velocities back into the Isaac Lab deformable object.
+solver inside Isaac Lab's Newton proxy coupler. With the 10 ms dry profile,
+the MJWarp entry takes four 2.5 ms robot steps per control command. StiffGIPC
+uses the measured fingertip poses at the endpoint and handles cloth contacts
+internally. Shell positions return to Isaac Lab directly from the GPU in USD
+vertex order. The 0.8.5.5 wheel exposes velocities through its host getter.
 The free towel is grasped through friction. Both backends use the same folded
-USD and 100 Hz joint targets. StiffGIPC takes thickness, areal density, Young's
-modulus, bending modulus, Poisson ratio, friction and contact distance from the
-dry towel profile. The existing VBD setup uses its own membrane and edge coefficients
-and also registers the wrist and other right gripper links as proxies.
+USD and 100 Hz joint targets. In `config/assets/navy_towel.json`, the dry
+material defines mass and thickness. The StiffGIPC-specific dry profile sets
+membrane and bending moduli, strain limiting, solver tolerances, a fixed 1 mm
+barrier distance and effective cloth–pad, cloth–cloth and cloth–table friction.
+The VBD trial and shake use four coupled substeps in a CUDA graph per command.
+The default `--vbd-contact full` preserves the original gripper, wrist and
+tabletop contact discretization. For faster timing runs, `--vbd-contact pads`
+uses full-surface contact on both finger pads and vertex contact against the
+finite tabletop box. This changes measured slip and can affect the 35 mm
+retention gate. Each run records its contact mode and peak buffer usage.
 
 Install the cp312 Linux x86-64 wheel in the activated Isaac Lab environment.
 The native module also needs CUDA 12 cuBLAS, cuSPARSE, cuSOLVER and urdfdom
@@ -120,6 +183,42 @@ With the navy towel inputs and VBD physics layer prepared, use
 `python -m scripts.white_cloth_shake run stiffgipc shake --out "$out" --video`
 to record the Isaac Lab camera. Use `trial` instead of `shake` for the short
 pickup check.
+
+The comparison reports use the default 100 Hz metrics. For timing runs, add
+`--metrics-interval 5` to sample at 20 Hz plus the first and last command of
+each phase. Metrics and jaw-error extrema then describe the sampled steps.
+Motion capture and video keep their 20 Hz schedule. In `status.json`,
+`control_loop_wall_s` times the synchronized command loop, including first-step
+solver work, sampling and any live video. Kit startup and the final motion-cache
+write occur outside that interval.
+
+From the repository root, use a prepared navy towel output directory or build
+the inputs and VBD reference as follows. The Blender commands use the same
+renderer and lighting on both sets of simulated vertices.
+
+```bash
+out=outputs/navy_towel_stiffgipc_rerun
+python -m scripts.white_cloth_shake prepare --asset navy_towel --out "$out"
+python -m scripts.white_cloth_shake run vbd settle --out "$out"
+python -m scripts.white_cloth_shake plan --out "$out"
+for backend in vbd stiffgipc; do
+    python -m scripts.white_cloth_shake run "$backend" shake --out "$out" --capture
+done
+python -m scripts.white_cloth_shake export-render-robot --out "$out"
+for backend in vbd stiffgipc; do
+    blender -b --python-exit-code 1 --python scripts/white_cloth_shake/blender_render.py -- "$out" "$backend"
+done
+python -m scripts.white_cloth_shake compare-blender --stiffgipc --out "$out"
+```
+
+With an existing VBD capture and render, only the StiffGIPC run, its Blender
+render and the comparison command are needed. The pair is saved as
+`stiffgipc-vs-vbd.mp4` with the grasp measurements in `stiffgipc-vs-vbd.json`.
+The StiffGIPC adapter supports one towel and an axis-aligned tabletop. The solid
+table has its measured dimensions, so overhanging cloth can slide off and reach
+the floor. The status file records signed edge clearance, Newton iterations and
+steps at the cap. See the [towel robustness protocol](docs/STIFFGIPC_TOWEL.md)
+to reproduce the contact and material sweeps.
 
 ## Features
 
@@ -635,7 +734,7 @@ To run all ten fixed layouts with one Isaac process, select
 `09.yaml` in recording order. Choose **Start Simulation** and then **Start Eval** once.
 Atlas advances the episodes and Simulation restores
 the selected layout at step zero. Each layout keeps its own report directory.
-The group summary is under `outputs/evaluation/<task>_fixed/batch/run-*/summary.json`.
+The group summary is under `outputs/evaluation/<task>_fixed/batch/<model>_YYYYMMDD_HHMMSS_NNN/summary.json`.
 
 For Atlas synchronous batches, launch with `--managed-evaluation` (ROS2/Isaac Lab).
 Physics initially pauses; Atlas requests each complete 0.01 s step, resets each
@@ -652,7 +751,7 @@ The `item_classification`, `press_button` and `fold_tshirt` evaluation configs u
 the same entrypoint. Initial poses may embed HDF5 command-frame provenance; launch
 uses the saved joint values without reopening the original HDF5 file. Scene assets
 use baked rigid, surface and volume USD layers. Newton also supports cables. Set
-`runtime.simulation.physics_preset` to `newton_vbd` or `physx_xpbd`. Cloth resets can
+`runtime.simulation.physics_preset` to `newton_vbd`, `newton_agipc` (triangular cloth), or `physx_xpbd`. Cloth resets can
 sample named tabletop regions, hold a central patch, then release and settle before
 returning managed step zero. `runtime.simulation.physics_substeps` subdivides each
 control period without changing Atlas's 0.01 s step or charging reset settling to
@@ -666,7 +765,7 @@ render or JPEG encoding. Replay retains its normal live camera path. GUI viewpor
 are suspended between snapshots; use headless mode when no Isaac window is needed.
 Use `--managed-evaluation --check-config` for CPU validation before launch.
 Reports are saved immediately under the output root in a directory named
-`run-<owner-hash>`, with `episode-000001.json`, etc., and `summary.json`.
+`<model>_YYYYMMDD_HHMMSS_NNN`, with `episode-000001.json`, `episode-000001/{head,left_wrist,right_wrist}.mp4`, etc., and `summary.json`.
 Replay acquires an explicit mutually exclusive lease before using the ordinary
 ROS command path. See [managed evaluation protocol](docs/MANAGED_EVALUATION.md).
 

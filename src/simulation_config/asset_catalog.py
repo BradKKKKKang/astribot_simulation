@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 
 USD_ROOT = Path('/home/zihengkang/assets/usd')
-PRESETS = ('newton_vbd', 'physx_xpbd')
+ASSET_PRESETS = ('newton_vbd', 'physx_xpbd')
+PRESETS = (*ASSET_PRESETS, 'newton_agipc')
 
 
 def identifier(value):
@@ -65,8 +66,10 @@ def select_asset(catalogue, request, preset, scale):
     variant = identifier(request.get('variant', a['default_variant']))
     if a['kind'] == 'cable' and preset == 'physx_xpbd':
         raise ValueError(f'{name}: Isaac Lab CableObject requires newton_vbd')
+    if preset == 'newton_agipc' and a['kind'] not in ('none', 'surface'):
+        raise ValueError(f'{name}: AGIPC requires triangular cloth surfaces')
     try:
-        phys = a['physics'][variant][preset]
+        phys = a['physics'][variant]['newton_vbd' if preset == 'newton_agipc' else preset]
     except KeyError:
         raise ValueError(f'{name}: missing built physics variant {variant} for {preset}') from None
     path = checked_path(directory, phys)

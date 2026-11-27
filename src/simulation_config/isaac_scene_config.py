@@ -117,9 +117,9 @@ def spawn_scene_environment(sim_utils, settings):
                     orientation=tuple(quat_wxyz_to_xyzw(background['quaternion_wxyz'])))
 
 
-def camera_prim_path(name, body, robot_root=SUPPORTED_ROBOT_ROOT):
+def camera_prim_path(name, body, robot_root=SUPPORTED_ROBOT_ROOT, *, namespace="/World/envs/env_0"):
     if robot_root != SUPPORTED_ROBOT_ROOT:
         raise ValueError('Isaac scene adapter currently requires /World/astribot_whole_body robot root')
     if name not in CAMERA_BODIES or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', body):
         raise ValueError('unsupported camera name or body path')
-    return f'/World/envs/env_0/Robot/astribot_whole_body/{body}/{name}'
+    return f'{namespace}/Robot/astribot_whole_body/{body}/{name}'

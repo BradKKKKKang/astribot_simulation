@@ -131,3 +131,9 @@ Replay exclusion and reports. Actual Isaac cameras/physics, ROS2 DDS transport,
 SDK/WBC state alignment, and full model-driven batches require isolated runtime
 validation. A GUI-paused/stopped Isaac timeline fails a requested step promptly
 rather than entering Isaac's blocking timeline-resume path.
+
+## Four rigid environments
+
+Start the managed Isaac entry point with `--num-envs 4` and a rigid evaluation experiment or fixed-layout batch. A v1 `describe` announces `num_envs` and `managed_rpc_versions`. Four-slot writes use schema version 2. The batch owner pins the fingerprint and wave ID. Reset allocates consecutive episodes to env IDs starting at zero. Each step supplies commands for exactly the previously active IDs and advances the shared scene by 0.01 simulated seconds. The next wave begins once every allocated member reaches a terminal boundary. Snapshot and receipt polling leave the physical clock paused.
+
+Each member writes its episode report, diagnostic trace and three separate 30 FPS videos (`head.mp4`, `left_wrist.mp4`, `right_wrist.mp4`) beneath its output root under `<model>_YYYYMMDD_HHMMSS_NNN/episode-XXXXXX/`. Sampling follows completed steps 0, 3, 7, 10 and so on. The final step is included once. Stream paths, frame count, FPS, last step and encoder errors appear in the report under `demo`. Rendering is shared at a physical boundary, including a synchronous model snapshot on that step. The simulation publishes slot JPEGs on `/astribot_camera/env_{i}/{camera}/color_compress/compressed` with run, wave, episode, env and step in the message header. The default camera topics continue to mirror env 0.

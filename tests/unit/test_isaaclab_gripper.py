@@ -116,9 +116,14 @@ def test_v4_targets_use_simulation_time_and_filter_before_gripper_conversion(env
     env.joint_position_command_all = [.4, 80., 50.]
     env._apply_control()
     env.robot.data.joint_pos = env.robot.targets.clone()
+    def filtered(joint, target):
+        tau = config['joint_command_filters'][joint]['time_constant_s']
+        return target if tau == 0. else target * (1 - math.exp(-.01 / tau))
+
     assert env.get_joint_position(env.joint_names_all[0]) == pytest.approx(
-        .4 * (1 - math.exp(-.01 / .004)))
-    for side, percent in [('left', 80 * (1 - math.exp(-.01 / .008))), ('right', 50.)]:
+        filtered(env.joint_names_all[0], .4))
+    for side, target in [('left', 80.), ('right', 50.)]:
+        percent = filtered(f'astribot_gripper_{side}_joint_L1', target)
         for suffix in SIGNS:
             assert env.get_joint_position(f'astribot_gripper_{side}_joint_{suffix}') == pytest.approx(percent)
 
@@ -259,3 +264,50 @@ def test_isaac_pose_boundaries_preserve_distinct_quaternion_components(env):
     env.robot.find_bodies = lambda name: ([0], [name])
     np.testing.assert_allclose(env.get_body_pose('wrist'), external)
     np.testing.assert_allclose(env.get_chassis_pose(), external)
+
+
+def test_parallel_linkage_predictive_tracking_keeps_fingertips_parallel_and_multi_env_safe(env):
+    from src.simulation_config.robot_profile import build_simulation_config, default_robot_profile
+
+    config = build_simulation_config(default_robot_profile())
+    for side in ('left', 'right'):
+        ctrl = config[f'gripper_{side}_control']
+        assert ctrl['parallel_linkage']['enabled'] is True
+        setattr(env, f'gripper_{side}_control', env._validate_joint_control(f'gripper_{side}_control', ctrl))
+    env.dt = 0.01
+    env.frame_skip = 1
+
+    # 2-env state: env 0 blocked on object at 80% (qd=0); env 1 fast-closing at 30% with qd=-10 rad/s
+    n = env.robot.num_joints
+    env.robot.data.joint_pos = torch.zeros(2, n)
+    env.robot.data.joint_vel = torch.zeros(2, n)
+    idx = env.joint_name_to_index
+    scale = env._GRIPPER_RAD_PER_PERCENT  # 0.0093 fallback when robot_profile_data is absent
+
+    # Env 0: left L1 blocked at 80% (-80*scale), R1 blocked at 75% (+75*scale), stationary
+    env.robot.data.joint_pos[0, idx['astribot_gripper_left_joint_L1']] = -80.0 * scale
+    env.robot.data.joint_pos[0, idx['astribot_gripper_left_joint_R1']] = +75.0 * scale
+    env.joint_position_command_all = [0.0, 100.0, 0.0]
+    env._apply_control()
+    # Proximal jaws still chase 100%, while distal tips track -q_actual so q_prox + q_dist == 0!
+    assert env.robot.targets[0, idx['astribot_gripper_left_joint_L1']].item() == pytest.approx(-100.0 * scale)
+    assert env.robot.targets[0, idx['astribot_gripper_left_joint_R1']].item() == pytest.approx(+100.0 * scale)
+    assert env.robot.targets[0, idx['astribot_gripper_left_joint_L11']].item() == pytest.approx(+80.0 * scale)
+    assert env.robot.targets[0, idx['astribot_gripper_left_joint_R11']].item() == pytest.approx(-75.0 * scale)
+    assert env.robot.targets[0, idx['astribot_gripper_left_joint_L2']].item() == pytest.approx(-80.0 * scale)
+    assert env.robot.targets[0, idx['astribot_gripper_left_joint_R2']].item() == pytest.approx(+75.0 * scale)
+
+    # Env 1: right gripper fast closing at 30% with vel -> 1-step prediction clamped by target
+    env.robot.data.joint_pos[1, idx['astribot_gripper_right_joint_L1']] = -30.0 * scale
+    env.robot.data.joint_vel[1, idx['astribot_gripper_right_joint_L1']] = -10.0  # -0.10 rad in 10 ms
+    env.robot.data.joint_pos[1, idx['astribot_gripper_right_joint_R1']] = +30.0 * scale
+    env.robot.data.joint_vel[1, idx['astribot_gripper_right_joint_R1']] = +200.0  # would overshoot 100% -> must clamp!
+    row = torch.zeros(n)
+    row[idx['astribot_gripper_right_joint_L1']] = 100.0
+    env._sync_gripper_joints(row, env_idx=1, step_dt=0.01)
+    expected_l1_pred = -30.0 * scale - 0.10
+    assert row[idx['astribot_gripper_right_joint_L11']].item() == pytest.approx(-expected_l1_pred)
+    assert row[idx['astribot_gripper_right_joint_L2']].item() == pytest.approx(expected_l1_pred)
+    # Overshoot on R1 is clamped exactly to +100% target
+    assert row[idx['astribot_gripper_right_joint_R11']].item() == pytest.approx(-100.0 * scale)
+    assert row[idx['astribot_gripper_right_joint_R2']].item() == pytest.approx(+100.0 * scale)

@@ -180,7 +180,7 @@ def test_backend_scene_method_consumes_config_without_importing_isaac(monkeypatc
                'astribot_simu_log':lambda *args:None,'spawn_scene_environment':spawn_scene_environment,
                'camera_prim_path':camera_prim_path}
     exec(compile(ast.Module(body=[method],type_ignores=[]),'<scene-method>','exec'),namespace)
-    env=SimpleNamespace(physics_config=object(),physics_preset='physx_xpbd',physics_device='cpu',dt=.01,physics_substeps=substeps,decimation=1,use_fabric=True,
+    env=SimpleNamespace(num_envs=1,physics_config=object(),physics_preset='physx_xpbd',physics_device='cpu',dt=.01,physics_substeps=substeps,decimation=1,use_fabric=True,
         robot_placement_declaration=None, resolved_robot_placement=None, scene_object_specs=[],
         _restore_initial_state=lambda:calls.append(('restore',)),
         scene_simulation=normalize_scene_simulation({'ground':{'enabled':False},'light':{'intensity':123}}),

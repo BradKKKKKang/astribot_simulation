@@ -172,6 +172,19 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         'L1': -1, 'L2': -1, 'R11': -1,
         'R1': 1, 'R2': 1, 'L11': 1,
     }
+    _GRIPPER_PARALLEL_DEFAULTS = {
+        'enabled': False,
+        'distal_stiffness': 2500.0,
+        'distal_damping': 35.0,
+        'distal_effort_limit': 100.0,
+        'distal_velocity_limit_sim': 20.0,
+        'secondary_stiffness': 1500.0,
+        'secondary_damping': 20.0,
+        'secondary_effort_limit': 60.0,
+        'secondary_velocity_limit_sim': 20.0,
+        'min_angle_deg': -0.5,
+        'max_angle_deg': 60.5,
+    }
     _CONTROL_PATTERNS = {
         **{f'arm_{side}_joint_{i}_control': f'astribot_arm_{side}_joint_{i}'
            for side in ('left', 'right') for i in range(1, 8)},
@@ -188,9 +201,14 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         from src.simulation_config.physics_preset import physics_config
         self.physics_preset = param.get('physics_preset', 'physx_xpbd')
         self.physics_config = physics_config(self.physics_preset, self.scene_object_specs)
-        if self.physics_preset == 'newton_vbd':
+        if self.physics_preset in ('newton_vbd', 'newton_agipc'):
             from src.simulation_config.asset_catalog import newton_s1_layer
             self.newton_collision_layer = newton_s1_layer(self.scene_object_specs)
+        self.num_envs = param.get('num_envs', 1)
+        self._render_key = None
+        self._rgb_cache = {}
+        self._jpeg_cache = {}
+        self._refreshed_cameras = set()
         self.task_reset = param.get('task_reset')
         self.physics_substeps = int(param.get('physics_substeps',1))
         self.task_scene = param.get('task_scene')
@@ -220,6 +238,9 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         self.joint_target_filter = JointTargetFilter(
             param.get('joint_command_filters', {}),
             {joint for joints in self.joint_names_list for joint in joints})
+        if self.num_envs > 1:
+            from copy import deepcopy
+            self.slot_filters = [deepcopy(self.joint_target_filter) for _ in range(self.num_envs)]
         self.camera_resolutions = {
             name: (
                 param.get("camera_resolutions", {}).get(name, {}).get("width", self.width),
@@ -260,6 +281,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         self.setup_simulation_and_scene()
         self._setup_camera_distortion()
 
+        if self.num_envs > 1:
+            self.multi_robot_ros_interface.setup_env_camera_publishers(self.num_envs, self.camera_names)
         self.setup_joint_mapping()
         self._managed_idle_deadline = 0.0
         if self.resolved_robot_placement is not None and self.node is not None:
@@ -300,13 +323,23 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         astribot_simu_log(f"Physics device: {self.device}, Fabric: {self.use_fabric}")
 
-        spawn_scene_environment(sim_utils, self.scene_simulation)
+        scene_settings = dict(self.scene_simulation)
+        background = scene_settings.pop('background', None) if self.num_envs > 1 else None
+        spawn_scene_environment(sim_utils, scene_settings)
 
         scene_cfg = InteractiveSceneCfg(
-            num_envs=1,
-            env_spacing=3.0,
+            num_envs=self.num_envs,
+            env_spacing=100.0 if self.num_envs > 1 else 3.0,
         )
 
+        if background:
+            from isaaclab.assets import AssetBaseCfg
+            scene_cfg.background = AssetBaseCfg(
+                prim_path='{ENV_REGEX_NS}/scene_background',
+                spawn=sim_utils.UsdFileCfg(usd_path=background['usd_path'],
+                                           scale=tuple(background.get('scale', (1, 1, 1)))),
+                init_state=AssetBaseCfg.InitialStateCfg(pos=tuple(background['position']),
+                     rot=tuple(quat_wxyz_to_xyzw(background['quaternion_wxyz']))))
         robot_cfg = self._create_robot_config()
         scene_cfg.robot = robot_cfg
         from src.simulation_config.isaac_scene_objects import attach_scene_objects
@@ -325,7 +358,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 # spawn=None preserves their link-relative poses and optics.
                 setattr(scene_cfg, camera_name, CameraCfg(
                     prim_path=camera_prim_path(camera_name, self.camera_bodies[camera_name],
-                                               self.robot_root_path),
+                                               self.robot_root_path, namespace="{ENV_REGEX_NS}"),
                     spawn=None,
                     data_types=["rgb"],
                     width=width,
@@ -364,15 +397,20 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         if self.resolved_robot_placement is not None:
             from src.simulation_config.robot_placement import transform_world_fixed_anchors
             import omni.usd
-            transform_world_fixed_anchors(omni.usd.get_context().get_stage(),
-                '/World/envs/env_0/Robot/astribot_whole_body',
-                self.resolved_robot_placement['world_transform'])
+            for i in range(self.num_envs):
+                transform = np.array(self.resolved_robot_placement['world_transform'], copy=True)
+                transform[3, :3] += self.scene.env_origins[i].cpu().numpy()
+                transform_world_fixed_anchors(omni.usd.get_context().get_stage(),
+                    f'/World/envs/env_{i}/Robot/astribot_whole_body', transform.tolist())
 
         self.sim.reset()
         if self.physics_preset == 'newton_vbd' and any(s['asset']['kind'] == 'cable' for s in self.scene_object_specs):
             from src.simulation_config.physics_preset import cable_scene_gravity
             self._cable_scene_gravity = cable_scene_gravity(self.robot)
-        self._restore_initial_state()
+        if self.num_envs == 1:
+            self._restore_initial_state()
+        else:
+            self.managed_reset_wave({})
         if self.third_person_camera_cfg:
             eye = torch.tensor(
                 [self.third_person_camera_cfg["eye"]], device=self.device, dtype=torch.float32,
@@ -390,13 +428,11 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         self._camera_distortions = {}
         stage = omni.usd.get_context().get_stage()
-        for name in self.camera_names:
-            prim = stage.GetPrimAtPath(camera_prim_path(
-                name, self.camera_bodies[name], self.robot_root_path,
-            ))
-            distortion = CameraDistortion.from_prim(prim)
-            if distortion is not None:
-                self._camera_distortions[name] = distortion
+        for env_id in range(self.num_envs):
+            for name in self.camera_names:
+                prim = stage.GetPrimAtPath(camera_prim_path(name, self.camera_bodies[name],
+                    self.robot_root_path, namespace=f'/World/envs/env_{env_id}'))
+                self._camera_distortions[env_id, name] = CameraDistortion.from_prim(prim)
 
     def _handle_video_recording(self, request, response):
         if not self.third_person_camera_cfg:
@@ -560,7 +596,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 ),
             )
 
-        if getattr(self, 'physics_preset', None) == 'newton_vbd' and is_usd:
+        if getattr(self, 'physics_preset', None) in ('newton_vbd', 'newton_agipc') and is_usd:
             from src.simulation_config.physics_preset import spawn_newton_s1
             spawn_cfg = sim_utils.UsdFileCfg(usd_path=self.model_path, func=spawn_newton_s1)
             spawn_cfg.newton_collision_layer = self.newton_collision_layer
@@ -571,19 +607,41 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         actuators_cfg = {}
         for name, pattern in self._CONTROL_PATTERNS.items():
             settings = getattr(self, name)
-            actuators_cfg[name.replace('_control', '_override')] = ImplicitActuatorCfg(
-                joint_names_expr=[f'^{pattern}$'],
-                stiffness=settings['stiffness'], damping=settings['damping'],
-                joint_effort_limit=settings['effort_limit'],
-                # None preserves authored USD limits for angular joints.
-                joint_velocity_limit=settings.get('velocity_limit_sim'),
-            )
+            parallel = settings.get('parallel_linkage') if name.startswith('gripper') else None
+            if parallel and parallel.get('enabled'):
+                side = 'left' if 'left' in name else 'right'
+                actuators_cfg[f'gripper_{side}_proximal_override'] = ImplicitActuatorCfg(
+                    joint_names_expr=[f'^astribot_gripper_{side}_joint_(L1|R1)$'],
+                    stiffness=settings['stiffness'], damping=settings['damping'],
+                    joint_effort_limit=settings['effort_limit'],
+                    joint_velocity_limit=settings.get('velocity_limit_sim'),
+                )
+                actuators_cfg[f'gripper_{side}_distal_override'] = ImplicitActuatorCfg(
+                    joint_names_expr=[f'^astribot_gripper_{side}_joint_(L11|R11)$'],
+                    stiffness=parallel['distal_stiffness'], damping=parallel['distal_damping'],
+                    joint_effort_limit=parallel['distal_effort_limit'],
+                    joint_velocity_limit=parallel['distal_velocity_limit_sim'],
+                )
+                actuators_cfg[f'gripper_{side}_secondary_override'] = ImplicitActuatorCfg(
+                    joint_names_expr=[f'^astribot_gripper_{side}_joint_(L2|R2)$'],
+                    stiffness=parallel['secondary_stiffness'], damping=parallel['secondary_damping'],
+                    joint_effort_limit=parallel['secondary_effort_limit'],
+                    joint_velocity_limit=parallel['secondary_velocity_limit_sim'],
+                )
+            else:
+                actuators_cfg[name.replace('_control', '_override')] = ImplicitActuatorCfg(
+                    joint_names_expr=[f'^{pattern}$'],
+                    stiffness=settings['stiffness'], damping=settings['damping'],
+                    joint_effort_limit=settings['effort_limit'],
+                    # None preserves authored USD limits for angular joints.
+                    joint_velocity_limit=settings.get('velocity_limit_sim'),
+                )
 
         placement = self.resolved_robot_placement
         spawn_pose = placement['spawn_pose_world'] if placement else [0., 0., 0., 1., 0., 0., 0.]
         initial_joints = placement['initial_joint_positions'] if placement else {'.*': 0.0}
         robot_cfg = ArticulationCfg(
-            prim_path="/World/envs/env_0/Robot",
+            prim_path="{ENV_REGEX_NS}/Robot",
             spawn=spawn_cfg,
             init_state=ArticulationCfg.InitialStateCfg(
                 pos=tuple(spawn_pose[:3]),
@@ -597,20 +655,61 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         return robot_cfg
 
     @classmethod
+    def _validate_gripper_parallel_linkage(cls, name, settings):
+        defaults = cls._GRIPPER_PARALLEL_DEFAULTS
+        if not isinstance(settings, dict) or set(settings) - set(defaults):
+            raise ValueError(f"Unknown {name}.parallel_linkage settings")
+        enabled = settings.get('enabled', defaults['enabled'])
+        if type(enabled) is not bool:
+            raise ValueError(f"{name}.parallel_linkage.enabled must be a boolean")
+        values = {'enabled': enabled}
+        for key, default in defaults.items():
+            if key == 'enabled':
+                continue
+            raw = settings.get(key, default)
+            if type(raw) is bool:
+                raise ValueError(f"{name}.parallel_linkage.{key} must be numeric")
+            val = float(raw)
+            if not np.isfinite(val):
+                raise ValueError(f"{name}.parallel_linkage.{key} must be finite")
+            values[key] = val
+        for key in ('distal_stiffness', 'distal_damping', 'secondary_stiffness', 'secondary_damping'):
+            if values[key] < 0:
+                raise ValueError(f"{name}.parallel_linkage.{key} must be non-negative")
+        for key in ('distal_effort_limit', 'distal_velocity_limit_sim',
+                    'secondary_effort_limit', 'secondary_velocity_limit_sim'):
+            if values[key] <= 0:
+                raise ValueError(f"{name}.parallel_linkage.{key} must be positive")
+        if values['min_angle_deg'] >= values['max_angle_deg'] or values['min_angle_deg'] < -90.0 or values['max_angle_deg'] > 90.0:
+            raise ValueError(f"{name}.parallel_linkage angle limits must satisfy -90 <= min_angle_deg < max_angle_deg <= 90")
+        return values
+
+    @classmethod
     def _validate_joint_control(cls, name, settings):
         if name not in cls._CONTROL_PATTERNS:
             raise ValueError(f'Unknown joint control group: {name}')
         defaults = dict(stiffness=800.0, damping=40.0, effort_limit=400.0)
+        optional = set()
         if name.startswith('torso'):
             defaults['gravity_compensation_scale'] = 0.0
+        elif name.startswith(('head', 'arm')):
+            optional.add('gravity_compensation_scale')
         elif name.startswith('gripper'):
             defaults['velocity_limit_sim'] = 1.0  # Historical USD gripper limit, rad/s.
-        if not isinstance(settings, dict) or set(settings) - defaults.keys():
+            optional.add('parallel_linkage')
+        if not isinstance(settings, dict) or set(settings) - (defaults.keys() | optional):
             raise ValueError(f"Unknown {name} settings")
         values = {key: float(settings.get(key, value)) for key, value in defaults.items()}
-        if any(not np.isfinite(value) or value < 0 for value in values.values()):
+        for key in optional:
+            if key in settings:
+                if key == 'parallel_linkage':
+                    values[key] = cls._validate_gripper_parallel_linkage(name, settings[key])
+                else:
+                    values[key] = float(settings[key])
+        scalar_values = {k: v for k, v in values.items() if k != 'parallel_linkage'}
+        if any(not np.isfinite(value) or value < 0 for value in scalar_values.values()):
             raise ValueError(f"{name} values must be finite and non-negative")
-        if any(values.get(key) == 0 for key in ('effort_limit', 'velocity_limit_sim')):
+        if any(scalar_values.get(key) == 0 for key in ('effort_limit', 'velocity_limit_sim')):
             raise ValueError(f"{name} effort and velocity limits must be positive")
         return values
 
@@ -621,23 +720,85 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
     def configure_torso_joint_1(self, settings):
         self.configure_joint_control('torso_joint_1_control', settings)
 
+    def _apply_gripper_position_limits(self, sides=('left', 'right')):
+        """Enforce signed physical stroke limits when parallel_linkage is enabled."""
+        import math
+        import torch
+
+        robot = getattr(self, 'robot', None)
+        if robot is None or not hasattr(robot, 'write_joint_position_limit_to_sim'):
+            return
+        jmap = getattr(self, 'joint_name_to_index', None)
+        if not jmap and hasattr(robot, 'joint_names'):
+            jmap = {n: i for i, n in enumerate(robot.joint_names)}
+        if not jmap:
+            return
+        num_envs = getattr(self, 'num_envs', 1)
+        for side in sides:
+            cfg = getattr(self, f'gripper_{side}_control', None)
+            parallel = cfg.get('parallel_linkage') if isinstance(cfg, dict) else None
+            if not (parallel and parallel.get('enabled')):
+                continue
+            lo_rad = math.radians(parallel['min_angle_deg'])
+            hi_rad = math.radians(parallel['max_angle_deg'])
+            calibration = self._gripper_calibration(side)
+            ids, bounds = [], []
+            for jname, direction in calibration['model_joints'].items():
+                idx = jmap.get(jname)
+                if idx is None:
+                    continue
+                ids.append(idx)
+                bounds.append((-hi_rad, -lo_rad) if direction < 0 else (lo_rad, hi_rad))
+            if ids:
+                limits = torch.tensor(bounds, dtype=torch.float32, device=self.device).unsqueeze(0).expand(num_envs, -1, -1).contiguous()
+                robot.write_joint_position_limit_to_sim(limits, joint_ids=ids)
+
     def configure_joint_control(self, name, settings):
         """Update one actuator group between replay trials on the sim thread."""
         import torch
 
         values = self._validate_joint_control(name, settings)
+        num_envs = getattr(self, 'num_envs', 1)
+        parallel = values.get('parallel_linkage') if name.startswith('gripper') else None
+        if parallel and parallel.get('enabled'):
+            side = 'left' if 'left' in name else 'right'
+            subgroups = (
+                (('L1', 'R1'), values['stiffness'], values['damping'], values['effort_limit'], values['velocity_limit_sim']),
+                (('L11', 'R11'), parallel['distal_stiffness'], parallel['distal_damping'],
+                 parallel['distal_effort_limit'], parallel['distal_velocity_limit_sim']),
+                (('L2', 'R2'), parallel['secondary_stiffness'], parallel['secondary_damping'],
+                 parallel['secondary_effort_limit'], parallel['secondary_velocity_limit_sim']),
+            )
+            all_ids = []
+            for suffixes, kp, kd, eff, vel in subgroups:
+                sub_ids = [self.joint_name_to_index[f'astribot_gripper_{side}_joint_{s}']
+                           for s in suffixes if f'astribot_gripper_{side}_joint_{s}' in self.joint_name_to_index]
+                if not sub_ids:
+                    continue
+                all_ids.extend(sub_ids)
+                for val, writer in ((kp, self.robot.write_joint_stiffness_to_sim),
+                                    (kd, self.robot.write_joint_damping_to_sim),
+                                    (eff, self.robot.write_joint_effort_limit_to_sim),
+                                    (vel, self.robot.write_joint_velocity_limit_to_sim)):
+                    writer(torch.full((num_envs, len(sub_ids)), val, device=self.device), joint_ids=sub_ids)
+            setattr(self, name, values)
+            if all_ids:
+                self.robot.set_joint_effort_target(torch.zeros((num_envs, len(all_ids)), device=self.device), joint_ids=all_ids)
+            self._apply_gripper_position_limits(sides=(side,))
+            return
+
         ids = [idx for joint, idx in self.joint_name_to_index.items()
                if re.fullmatch(self._CONTROL_PATTERNS[name], joint)]
         for key, writer in (("stiffness", self.robot.write_joint_stiffness_to_sim),
                             ("damping", self.robot.write_joint_damping_to_sim),
                             ("effort_limit", self.robot.write_joint_effort_limit_to_sim)):
-            writer(torch.full((1, len(ids)), values[key], device=self.device), joint_ids=ids)
+            writer(torch.full((num_envs, len(ids)), values[key], device=self.device), joint_ids=ids)
         if 'velocity_limit_sim' in values:
             limit = values['velocity_limit_sim']
             self.robot.write_joint_velocity_limit_to_sim(
-                torch.full((1, len(ids)), limit, device=self.device), joint_ids=ids)
+                torch.full((num_envs, len(ids)), limit, device=self.device), joint_ids=ids)
         setattr(self, name, values)
-        self.robot.set_joint_effort_target(torch.zeros((1, len(ids)), device=self.device), joint_ids=ids)
+        self.robot.set_joint_effort_target(torch.zeros((num_envs, len(ids)), device=self.device), joint_ids=ids)
 
     def setup_joint_mapping(self):
         astribot_simu_log("Setting up joint mapping...")
@@ -696,6 +857,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         # Fence legacy callbacks while transitioning ownership. Replay starts
         # before its SDK is constructed, so its first free step must hold the
         # measured boundary rather than an old Eval/reset command buffer.
+        enabled = enabled or getattr(self, "num_envs", 1) > 1
         self.multi_robot_ros_interface.managed_evaluation = True
         for interface in self.robot_dict.values():
             interface.managed_evaluation = True
@@ -737,6 +899,72 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             self.scene.update(dt=self.dt/substeps)
         self.managed_publish_feedback()
         self._managed_video_tick()
+
+    def managed_reset_wave(self, assignments):
+        from src.simulation_config.isaac_scene_objects import reset_rigid_wave
+        from src.simulation_config.task_reset import sample_task_objects
+        self.reset_generation = getattr(self, 'reset_generation', 0) + 1
+        self.scene.reset()
+        self._apply_gripper_position_limits()
+        root = self.robot.data.default_root_pose.torch.clone()
+        root[:] = root.new_tensor(pose_to_isaac(self.resolved_robot_placement['articulation_root_pose_world']))
+        root[:, :3] += self.scene.env_origins
+        self.robot.write_root_pose_to_sim(root)
+        self.robot.write_root_velocity_to_sim(self.robot.data.default_root_vel.torch * 0)
+        joints = self.robot.data.default_joint_pos.torch.clone()
+        samples = {}
+        for i, (seed, layout) in assignments.items():
+            if layout is not None:
+                joints[i] = joints.new_tensor([layout['joints'].get(name, 0.) for name in self.robot.joint_names])
+                samples[i] = layout['objects']
+            elif self.task_reset:
+                samples[i] = sample_task_objects(self.task_scene, self.task_reset, np.random.default_rng(seed))
+        for target_filter in self.slot_filters:
+            target_filter.reset()
+        self._wave_targets = joints.clone()
+        velocity = joints * 0
+        def restore():
+            self.robot.write_joint_state_to_sim(joints, velocity)
+            self.robot.set_joint_position_target(joints)
+            self.robot.set_joint_velocity_target(velocity)
+            self.robot.set_joint_effort_target(velocity)
+            reset_rigid_wave(self.scene, self.scene_object_keys, samples)
+            self.scene.write_data_to_sim()
+        restore()
+        if any(layout is not None for _, layout in assignments.values()):
+            self.sim.step(render=False)
+            self.scene.update(dt=self.dt / self.physics_substeps)
+            restore()
+        for _ in range((self.task_reset or {}).get('settle_steps', 0)):
+            self.robot.write_joint_state_to_sim(joints, velocity)
+            for _ in range(self.physics_substeps):
+                self.scene.write_data_to_sim()
+                self.sim.step(render=False)
+                self.scene.update(dt=self.dt / self.physics_substeps)
+        self.robot.write_joint_state_to_sim(joints, velocity)
+        if self.physics_preset == 'physx_xpbd':
+            self.sim.physics_sim_view.update_articulations_kinematic()
+        self.sim.forward()
+        self.scene.update(dt=self.dt)
+
+    def managed_step_wave(self, commands):
+        if not self.managed_evaluation or not self.sim.is_playing():
+            raise RuntimeError('managed wave requires a playing timeline and an evaluation lease')
+        for i, parts in commands.items():
+            row = self._wave_targets[i]
+            for part, command in parts.items():
+                for name, position, velocity in zip(self.robot_joint_map[part], command['position'],
+                                                    command['velocity']):
+                    row[self.joint_name_to_index[name]] = self.slot_filters[i].apply(
+                        name, position, velocity, position, self.dt)
+            self._sync_gripper_joints(row, env_idx=i, step_dt=self.dt)
+        self.robot.set_joint_position_target(self._wave_targets)
+        self._apply_gravity_targets()
+        for _ in range(self.physics_substeps):
+            self.scene.write_data_to_sim()
+            self.sim.step(render=False)
+            self.scene.update(dt=self.dt / self.physics_substeps)
+        self.managed_publish_feedback()
 
     def managed_diagnostics_start(self, directory):
         from src.evaluation.grasp_diagnostics import GraspDiagnostics
@@ -790,7 +1018,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         due = self._video_writer is not None and now + 1e-8 >= self._video_next_capture_time
         if not self._video_start_requested and not due:
             return
-        self.sim.render()
+        self._render_managed_boundary()
         self.scene['third_person_camera'].update(0.0, force_recompute=True)
         self._capture_video_frame()
         if self._video_error:
@@ -811,10 +1039,51 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 self.get_joint_accelerations(names), self.get_joint_torques(names))
         self._publish_robot_placement()
 
-    def managed_snapshot(self, *, capture_images):
+    def _render_managed_boundary(self):
+        key = (getattr(self, 'reset_generation', 0), self.sim.get_physics_step_count())
+        if key != self._render_key:
+            self.sim.render()
+            self._refreshed_cameras.clear()
+            self._jpeg_cache.clear()
+            self._rgb_cache.clear()
+            self._render_key = key
+
+    def managed_rgb(self, camera, env_id=0):
+        self._render_managed_boundary()
+        key = (env_id, camera)
+        if key not in self._rgb_cache:
+            if camera not in self._refreshed_cameras:
+                self.scene[camera].update(0.0, force_recompute=True)
+                self._refreshed_cameras.add(camera)
+            rgb = self.render_single_camera(camera, env_id)['rgb_img']
+            if rgb.ndim != 3 or min(rgb.shape[:2]) <= 0 or rgb.shape[2] not in (3, 4):
+                raise RuntimeError(f'snapshot RGB unavailable: {camera}, shape={rgb.shape}')
+            self._rgb_cache[key] = rgb[:, :, :3]
+        return self._rgb_cache[key]
+
+    def _managed_jpeg(self, camera, env_id):
+        import cv2
+        rgb = self.managed_rgb(camera, env_id)
+        key = (env_id, camera)
+        if key not in self._jpeg_cache:
+            ok, encoded = cv2.imencode('.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+            if not ok:
+                raise RuntimeError('snapshot JPEG encoding failed: ' + camera)
+            self._jpeg_cache[key] = encoded.tobytes()
+        return self._jpeg_cache[key], rgb.shape[1], rgb.shape[0]
+
+    def managed_preview(self, env_id, identity):
+        from std_msgs.msg import Header
+        interface = self.multi_robot_ros_interface
+        header = Header(stamp=interface.get_timestamp(), frame_id=json.dumps(identity))
+        for camera in self.camera_names:
+            if interface.env_camera_subscribed(env_id, camera):
+                payload, _, _ = self._managed_jpeg(camera, env_id)
+                interface.publish_env_camera_jpeg(env_id, camera, payload, header)
+
+    def managed_snapshot(self, *, capture_images, env_id=0, identity=None):
         """Capture cameras and joints at the same paused physics boundary."""
         import base64
-        import cv2
         joints = {}
         for part in self.robot_profile_data['parts']:
             name = part['name']
@@ -822,8 +1091,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 continue
             model = self.robot_joint_map[name]
             joints[name] = {'joint_names': part['feedback_joints'],
-                            'position': list(self.get_joint_positions(model)),
-                            'velocity': list(self.get_joint_velocities(model))}
+                            'position': list(self.get_joint_positions(model, env_id)),
+                            'velocity': list(self.get_joint_velocities(model, env_id))}
         joints['astribot_chassis'] = {
             'joint_names': ['astribot_chassis_x', 'astribot_chassis_y', 'astribot_chassis_z_rot'],
             'position': [0., 0., 0.], 'velocity': [0., 0., 0.]}
@@ -832,27 +1101,20 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         if capture_images:
             # Rendering is allowed while physics is paused. Force sensor refresh,
             # including reset at the same simulation timestamp as the prior frame.
-            self.sim.render()
             for camera in self.camera_names:
-                self.scene[camera].update(0.0, force_recompute=True)
-                rgb = self.render_single_camera(camera)['rgb_img']
-                if (rgb.ndim != 3 or min(rgb.shape[:2]) <= 0
-                        or rgb.shape[2] not in (3, 4)):
-                    raise RuntimeError(f'snapshot RGB unavailable: {camera}, shape={rgb.shape}')
-                rgb = rgb[:, :, :3]
-                ok, encoded = cv2.imencode('.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
-                if not ok:
-                    raise RuntimeError('snapshot JPEG encoding failed: ' + camera)
-                jpeg_payloads[camera] = encoded.tobytes()
-                images[camera] = {'encoding': 'jpeg', 'data_base64': base64.b64encode(encoded).decode('ascii'),
-                                  'width': int(rgb.shape[1]), 'height': int(rgb.shape[0])}
+                payload, width, height = self._managed_jpeg(camera, env_id)
+                jpeg_payloads[camera] = payload
+                images[camera] = {'encoding': 'jpeg', 'data_base64': base64.b64encode(payload).decode('ascii'),
+                                  'width': int(width), 'height': int(height)}
             # Console receives the same JPEG bytes as the model snapshot.
             # Publishing is display-only and cannot trigger another render.
             from std_msgs.msg import Header
-            header = Header(stamp=self.multi_robot_ros_interface.get_timestamp(), frame_id='simulation')
+            header = Header(stamp=self.multi_robot_ros_interface.get_timestamp(), frame_id=json.dumps(identity) if identity else 'simulation')
             for camera, payload in jpeg_payloads.items():
-                self.multi_robot_ros_interface.publish_sdk_camera_jpeg(
-                    camera, payload, header)
+                if env_id == 0:
+                    self.multi_robot_ros_interface.publish_sdk_camera_jpeg(camera, payload, header)
+                if identity is not None:
+                    self.multi_robot_ros_interface.publish_env_camera_jpeg(env_id, camera, payload, header)
         return {'joints': joints, 'images': images}
 
     def managed_idle(self):
@@ -912,20 +1174,33 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         # Each torso DOF has independent gravity feedforward. Fetch the current
         # generalized forces once, and never compensate unselected joints.
         self.robot.set_joint_position_target(joint_position_targets.unsqueeze(0))
+        self._apply_gravity_targets()
+
+    def _apply_gravity_targets(self):
+        import torch
         forces = None
-        for i in (1, 2, 3):
-            torso_idx = self.joint_name_to_index.get(f'astribot_torso_joint_{i}')
-            if torso_idx is None:
+        targets = [f'torso_joint_{i}' for i in (1, 2, 3)]
+        extra_groups = (
+            ['torso_joint_4', 'head_joint_1', 'head_joint_2']
+            + [f'arm_{side}_joint_{i}' for side in ('left', 'right') for i in range(1, 8)]
+        )
+        for base in extra_groups:
+            cfg = getattr(self, f'{base}_control', None)
+            if isinstance(cfg, dict) and 'gravity_compensation_scale' in cfg:
+                targets.append(base)
+        for base in targets:
+            joint_idx = self.joint_name_to_index.get(f'astribot_{base}')
+            if joint_idx is None:
                 continue
-            scale = getattr(self, f'torso_joint_{i}_control', {}).get('gravity_compensation_scale', 0.0)
-            effort = torch.zeros((1, 1), device=self.device)
+            scale = getattr(self, f'{base}_control', {}).get('gravity_compensation_scale', 0.0)
+            effort = torch.zeros((getattr(self, 'num_envs', 1), 1), device=self.device)
             if self.gravity_compensation and scale:
                 local_gravity = getattr(self, '_cable_scene_gravity', None)
                 if forces is None:
                     forces = local_gravity() if local_gravity else self.robot.data.gravity_compensation_forces.torch
-                force_idx = torso_idx + (0 if local_gravity or self.robot.is_fixed_base else 6)
-                effort[0, 0] = scale * forces[0, force_idx]
-            self.robot.set_joint_effort_target(effort, joint_ids=[torso_idx])
+                force_idx = joint_idx + (0 if local_gravity or self.robot.is_fixed_base else 6)
+                effort[:, 0] = scale * forces[:, force_idx]
+            self.robot.set_joint_effort_target(effort, joint_ids=[joint_idx])
 
     def _torso_joint_1_gravity_effort(self):
         """PhysX generalized effort opposing gravity; only the chosen DOF is applied."""
@@ -945,8 +1220,22 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 'model_joints': {prefix + suffix: direction
                                  for suffix, direction in self._GRIPPER_JOINT_DIRECTIONS.items()}}
 
-    def _sync_gripper_joints(self, joint_position_targets):
-        """Convert compensated 0..100 commands to the six signed joint angles."""
+    def _sync_gripper_joints(self, joint_position_targets, env_idx=0, step_dt=None):
+        """Convert compensated 0..100 commands to the six signed joint angles.
+
+        When parallel_linkage is enabled for a gripper side, proximal jaws (L1/R1)
+        track ±cmd_rad while distal fingertips (L11/R11) and visual secondary bars
+        (L2/R2) track a bounded 1-step velocity-predicted proximal angle so the
+        fingertip pads stay parallel to each other and perpendicular to the wrist.
+        """
+        import torch
+
+        robot = getattr(self, 'robot', None)
+        data = getattr(robot, 'data', None)
+        q_all = getattr(data, 'joint_pos', None)
+        qd_all = getattr(data, 'joint_vel', None)
+        dt = float(step_dt if step_dt is not None else getattr(self, 'dt', 0.01) * getattr(self, 'frame_skip', 1))
+
         for side in ('left', 'right'):
             calibration = self._gripper_calibration(side)
             mapping = calibration['model_joints']
@@ -961,6 +1250,27 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 idx = self.joint_name_to_index.get(name)
                 if idx is not None:
                     joint_position_targets[idx] = direction * gripper_qpos
+
+            cfg = getattr(self, f'gripper_{side}_control', None)
+            parallel = cfg.get('parallel_linkage') if isinstance(cfg, dict) else None
+            if not (parallel and parallel.get('enabled')) or q_all is None:
+                continue
+            jp = f'astribot_gripper_{side}_joint_'
+            req = ('L1', 'R1', 'L11', 'R11', 'L2', 'R2')
+            if any(jp + suf not in self.joint_name_to_index for suf in req):
+                continue
+            q_cur = q_all[env_idx]
+            qd_cur = qd_all[env_idx] if qd_all is not None else None
+            for prox, dist, sec in (('L1', 'L11', 'L2'), ('R1', 'R11', 'R2')):
+                i_p = self.joint_name_to_index[jp + prox]
+                q_p = q_cur[i_p]
+                t_p = joint_position_targets[i_p]
+                if qd_cur is not None:
+                    q_pred = (q_p + qd_cur[i_p] * dt).clamp(torch.minimum(q_p, t_p), torch.maximum(q_p, t_p))
+                else:
+                    q_pred = q_p
+                joint_position_targets[self.joint_name_to_index[jp + dist]] = -q_pred
+                joint_position_targets[self.joint_name_to_index[jp + sec]] = q_pred
 
     def _gripper_joint_to_percent(self, joint_name, value):
         for side in ('left', 'right'):
@@ -990,6 +1300,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         """Creation and reset consume the same resolved placement and joint pose."""
         if hasattr(self, 'joint_target_filter'):
             self.joint_target_filter.reset()
+        self._apply_gripper_position_limits()
         if self.resolved_robot_placement is not None:
             pose = self.robot.data.default_root_pose.torch
             pose[:] = pose.new_tensor(pose_to_isaac(self.resolved_robot_placement['articulation_root_pose_world']))
@@ -1086,15 +1397,17 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                  'robot_control_sha256': resolved['robot_control_sha256'], 'resolved': resolved}
         self._placement_publisher.publish(String(data=json.dumps(value, allow_nan=False)))
 
-    def evaluation_state(self):
+    def evaluation_state(self, env_id=0):
         from src.simulation_config.isaac_scene_objects import read_scene_object_states
         from src.simulation_config.poses import relative_pose
-        objects = read_scene_object_states(self.scene, self.scene_object_keys)
+        objects = read_scene_object_states(self.scene, self.scene_object_keys, env_id=env_id)
         if self.robot_profile_data is not None:
             indices, _ = self.robot.find_bodies(self.robot_profile_data['base_body'])
             if len(indices) != 1:
                 raise ValueError('evaluation requires a unique actual robot base body')
-            base = pose_from_isaac(self.robot.data.body_link_pose_w.torch[0, indices[0]].cpu().numpy())
+            base = pose_from_isaac(self.robot.data.body_link_pose_w.torch[env_id, indices[0]].cpu().numpy())
+            if self.num_envs > 1:
+                base[:3] -= self.scene.env_origins[env_id].cpu().numpy()
             for value in objects.values():
                 value['pose_base'] = relative_pose(base, value['pose_world']).tolist()
         return {'objects': objects, 'events': [], 'observations': {}}
@@ -1153,62 +1466,62 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         self.sim.clear_instance()
         IsaacLabAppManager.release_app()
 
-    def get_joint_position(self, joint_name: str) -> float:
+    def get_joint_position(self, joint_name: str, env_id=0) -> float:
         if joint_name not in self.joint_name_to_index:
             return 0.0
 
         idx = self.joint_name_to_index[joint_name]
-        joint_pos = self.robot.data.joint_pos[0, idx].cpu().item()
+        joint_pos = self.robot.data.joint_pos[env_id, idx].cpu().item()
 
         if 'gripper' in joint_name:
             return self._gripper_joint_to_percent(joint_name, joint_pos)
 
         return joint_pos
 
-    def get_joint_positions(self, names: List[str]) -> List[float]:
-        return [self.get_joint_position(name) for name in names]
+    def get_joint_positions(self, names: List[str], env_id=0) -> List[float]:
+        return [self.get_joint_position(name, env_id) for name in names]
 
-    def get_joint_velocity(self, joint_name: str) -> float:
+    def get_joint_velocity(self, joint_name: str, env_id=0) -> float:
         if joint_name not in self.joint_name_to_index:
             return 0.0
 
         idx = self.joint_name_to_index[joint_name]
-        joint_vel = self.robot.data.joint_vel[0, idx].cpu().item()
+        joint_vel = self.robot.data.joint_vel[env_id, idx].cpu().item()
 
         if 'gripper' in joint_name:
             return self._gripper_joint_to_percent(joint_name, joint_vel)
 
         return joint_vel
 
-    def get_joint_velocities(self, names: List[str]) -> List[float]:
-        return [self.get_joint_velocity(name) for name in names]
+    def get_joint_velocities(self, names: List[str], env_id=0) -> List[float]:
+        return [self.get_joint_velocity(name, env_id) for name in names]
 
-    def get_joint_acceleration(self, joint_name: str) -> float:
+    def get_joint_acceleration(self, joint_name: str, env_id=0) -> float:
         if joint_name not in self.joint_name_to_index:
             return 0.0
 
         idx = self.joint_name_to_index[joint_name]
-        joint_acc = self.robot.data.joint_acc[0, idx].cpu().item()
+        joint_acc = self.robot.data.joint_acc[env_id, idx].cpu().item()
 
         if 'gripper' in joint_name:
             return self._gripper_joint_to_percent(joint_name, joint_acc)
 
         return joint_acc
 
-    def get_joint_accelerations(self, names: List[str]) -> List[float]:
-        return [self.get_joint_acceleration(name) for name in names]
+    def get_joint_accelerations(self, names: List[str], env_id=0) -> List[float]:
+        return [self.get_joint_acceleration(name, env_id) for name in names]
 
-    def get_joint_torque(self, joint_name: str) -> float:
+    def get_joint_torque(self, joint_name: str, env_id=0) -> float:
         if joint_name not in self.joint_name_to_index:
             return 0.0
 
         idx = self.joint_name_to_index[joint_name]
-        joint_torque = self.robot.data.applied_torque[0, idx].cpu().item()
+        joint_torque = self.robot.data.applied_torque[env_id, idx].cpu().item()
 
         return joint_torque
 
-    def get_joint_torques(self, names: List[str]) -> List[float]:
-        return [self.get_joint_torque(name) for name in names]
+    def get_joint_torques(self, names: List[str], env_id=0) -> List[float]:
+        return [self.get_joint_torque(name, env_id) for name in names]
 
     def get_site_pose(self, site_name: str) -> np.ndarray:
         try:
@@ -1239,18 +1552,18 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
     def get_camera_image(self, camera_name: str = 'head_rgbd') -> Dict:
         return self.render_single_camera(camera_name)
 
-    def render_single_camera(self, camera_name):
+    def render_single_camera(self, camera_name, env_id=0):
         if camera_name == 'head':
             camera_name = 'head_rgbd'
         if camera_name not in self.camera_names:
             return None
 
         data = self.scene[camera_name].data
-        rgb = data.output['rgb'][0]
+        rgb = data.output['rgb'][env_id]
         rgb = rgb.detach().cpu().numpy()
-        distortion = self._camera_distortions.get(camera_name)
+        distortion = self._camera_distortions.get((env_id, camera_name))
         if distortion is not None:
-            matrix = data.intrinsic_matrices[0].detach().cpu().numpy()
+            matrix = data.intrinsic_matrices[env_id].detach().cpu().numpy()
             rgb = distortion.apply(rgb, matrix)
         # USD camera poses define image orientation.
         rgb = np.ascontiguousarray(rgb)

@@ -7,10 +7,27 @@ from scipy.spatial.transform import Rotation
 from .prepare import DT
 
 
+def metric_sample_steps(total, phases, interval):
+    """Zero-based steps, including both endpoints of every measured phase."""
+    if interval < 1:
+        raise ValueError("metrics interval must be positive")
+    steps = set(range(0, total, interval)) | {total - 1}
+    phases = np.asarray(phases)[:total]
+    changes = np.flatnonzero(phases[1:] != phases[:-1])
+    steps.update(changes)
+    steps.update(changes + 1)
+    return steps
+
+
 class Recorder:
     def __init__(self, path, mesh, meta, trajectory, video):
         self.file = (path / "metrics.jsonl").open("w")
-        self.edges, self.faces, self.areas = mesh["edges"], mesh["faces"], mesh["areas"]
+        self.edges = mesh["edges"]
+        # Each triangle contributes a third of its rest area to each vertex.
+        # Computing these weights once gives the same area fraction at every pose.
+        self.vertex_areas = np.bincount(mesh["faces"].ravel(), weights=np.repeat(mesh["areas"], 3),
+                                        minlength=len(mesh["points"]))
+        self.total_area = self.vertex_areas.sum()
         self.rest_lengths = np.linalg.norm(np.diff(mesh["points"][self.edges], axis=1)[:, 0], axis=1)
         self.table = np.asarray(meta["table_bounds"])
         self.thickness = meta["thickness_m"]
@@ -47,15 +64,17 @@ class Recorder:
             penetration = np.maximum(np.minimum(points - low, high - points).min(axis=1), 0.)
             # Material area weights in rest space, independent of current mesh stretching.
             off = (points[:, 2] > high[2] + .012) | ~over
-            row.update(off_table_area_fraction=float(np.average(off[self.faces].mean(1), weights=self.areas)),
+            row.update(off_table_area_fraction=float(self.vertex_areas[off].sum() / self.total_area),
                        max_penetration_m=float(penetration.max(initial=0)),
                        max_edge_strain=float(strain.max()), min_z_m=float(points[:, 2].min()),
                        mean_z_m=float(points[:, 2].mean()))
             if self.towel:
                 row["whole_clearance_m"] = float(points[:, 2].min() - high[2] - self.thickness / 2)
             if self.previous is not None:
-                row["rms_node_speed_m_s"] = float(np.sqrt(np.mean(np.sum(((points-self.previous)/DT)**2, axis=1))))
-            self.previous = points.copy()
+                previous_step, previous_points = self.previous
+                velocity = (points - previous_points) / ((i - previous_step) * DT)
+                row["rms_node_speed_m_s"] = float(np.sqrt(np.mean(np.sum(velocity**2, axis=1))))
+            self.previous = i, points.copy()
             if t is not None:
                 if self.towel:
                     row["nearest_pad_distance_m"] = min(

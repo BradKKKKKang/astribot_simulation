@@ -1,12 +1,20 @@
 """Append-only evidence at the managed command/physics boundary."""
-import hashlib
 import json
 from pathlib import Path
 
+from .run_naming import allocate_run_dir_name, extract_model_name, is_valid_run_dir_name
+
 
 class EpisodeTrace:
-    def __init__(self, root, run_id, episode_id, metadata):
-        run = 'run-' + hashlib.sha256(run_id.encode()).hexdigest()[:24]
+    def __init__(self, root, run_id, episode_id, metadata, *, run_dir=None):
+        if run_dir is not None:
+            if not is_valid_run_dir_name(run_dir):
+                raise ValueError(f'invalid run directory name: {run_dir!r}')
+            run = run_dir
+        else:
+            resolved = metadata.get('resolved_config') if isinstance(metadata, dict) else None
+            run = allocate_run_dir_name(run_id, model=extract_model_name(resolved=resolved), roots=[root])
+        self.run_dir = run
         self.directory = Path(root).expanduser().resolve() / run / f'episode-{episode_id:06d}'
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / 'steps.jsonl'

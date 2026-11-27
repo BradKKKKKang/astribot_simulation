@@ -22,7 +22,7 @@ def attach_scene_objects(scene_cfg, specifications):
                   init_state=cls.InitialStateCfg(pos=tuple(pose[:3]), rot=tuple(quat_wxyz_to_xyzw(pose[3:]))))
         key = 'scene_object_' + name
         if body == 'static':
-            runtime['static'][name] = '/World/envs/env_0/' + name
+            runtime['static'][name] = '/World/envs/env_{env_id}/' + name
         elif body in ('dynamic', 'kinematic'):
             runtime[body][name] = key
         else:
@@ -77,7 +77,21 @@ def reset_scene_objects(scene, runtime, *, sampled=None):
         body.reset()
 
 
-def read_scene_object_states(scene, runtime):
+def reset_rigid_wave(scene, runtime, samples):
+    for name, key, kind in _rigid_body_keys(runtime):
+        body = scene[key]
+        pose = body.data.default_root_pose.torch.clone()
+        for i, sample in samples.items():
+            if name in sample:
+                pose[i] = pose.new_tensor(pose_to_isaac(sample[name]['pose_world']))
+        pose[:, :3] += scene.env_origins
+        body.write_root_pose_to_sim(pose)
+        if kind == 'dynamic':
+            body.write_root_velocity_to_sim(body.data.default_root_vel.torch * 0)
+        body.reset()
+
+
+def read_scene_object_states(scene, runtime, *, env_id=0):
     objects = {}
     for name, entry in runtime.get('cable', {}).items():
         body = scene[entry['key']]
@@ -94,7 +108,7 @@ def read_scene_object_states(scene, runtime):
         stage = omni.usd.get_context().get_stage()
         cache = UsdGeom.XformCache()
         for name, path in runtime['static'].items():
-            prim = stage.GetPrimAtPath(path)
+            prim = stage.GetPrimAtPath(path.format(env_id=env_id))
             if not prim:
                 continue
             transform = cache.GetLocalToWorldTransform(prim)
@@ -102,6 +116,10 @@ def read_scene_object_states(scene, runtime):
             objects[name] = {'pose_world': [*transform.ExtractTranslation(), quaternion.GetReal(),
                                            *quaternion.GetImaginary()], 'source': 'isaac_usd_stage'}
     for name, key, _ in _rigid_body_keys(runtime):
-        objects[name] = {'pose_world': pose_from_isaac(scene[key].data.root_link_pose_w.torch[0].cpu().numpy()).tolist(),
+        objects[name] = {'pose_world': pose_from_isaac(scene[key].data.root_link_pose_w.torch[env_id].cpu().numpy()).tolist(),
                          'source': 'isaaclab_rigid_object'}
+    if getattr(scene, 'num_envs', 1) > 1:
+        origin = scene.env_origins[env_id].cpu().numpy()
+        for obj in objects.values():
+            obj['pose_world'][:3] = (np.asarray(obj['pose_world'][:3]) - origin).tolist()
     return objects

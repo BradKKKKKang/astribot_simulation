@@ -38,6 +38,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+agipc = ["cupy-cuda13x>=14.2,<15; python_version == '3.12'"]
 mujoco = [
     "mujoco>=3.2.5",
     "glfw>=2.6.0",
@@ -95,7 +96,7 @@ astribot-sim = "astribot_simulation:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["astribot_envs*", "simu_utils*", "sim_assets_tools*", "placement_analysis*", "simulation_config*", "evaluation*"]
+include = ["agipc*", "astribot_envs*", "simu_utils*", "sim_assets_tools*", "placement_analysis*", "simulation_config*", "evaluation*"]
 
 [tool.black]
 line-length = 100

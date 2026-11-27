@@ -220,6 +220,19 @@ export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=185
 python -m tests.integration.usd_deformable_smoke s1_cable "$fixture_dir"
 ```
 
+The CUDA cloth regression suite checks affine projection on a flat sheet, swept
+point–triangle and edge–edge contact, plane contact across separate worlds,
+finite-difference energy gradients, and Newton state writeback after reset.
+In the activated Isaac Lab 3 GPU environment, disable unrelated ROS pytest
+plugins for this standalone test.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -o addopts= -q tests/integration/test_agipc_cloth.py
+```
+
+The navy towel Blender comparison records and scores the full robot trajectory.
+See the Newton AGIPC section in the project README for its separate entry points.
+
 The StiffGIPC GPU test steps a moving shell and a rotating jaw in a mixed
 rigid/deformable model. It checks vertex order, injected velocity, and the
 affine rotation convention against measured native vertices. Use the

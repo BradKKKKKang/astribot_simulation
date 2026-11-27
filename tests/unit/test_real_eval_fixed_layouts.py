@@ -8,6 +8,9 @@ import pytest
 
 from src.evaluation.managed import validate_managed_config
 from src.simulation_config.experiment_config import read_config, resolve_experiment
+from src.simulation_config.glb_geometry import rotation_matrix
+from src.simulation_config.poses import relative_pose
+from src.simulation_config.scene_assets import placement_vertices
 from src.simulation_config.scene_profile import build_experiment_simulation_config
 
 
@@ -20,8 +23,8 @@ EVALUATION = Path(__file__).resolve().parents[2] / 'config/experiments/evaluatio
     ('put_block_back', {'green': 'green_bone_dish', 'block': 'blue_cylinder',
                         'blue_left': 'blue_bone_dish', 'blue_middle': 'blue_bone_dish',
                         'blue_right': 'blue_bone_dish'}),
-    ('hit_the_block', {'cover_left': 'white_box_cover', 'cover_right': 'white_box_cover',
-                       'block': 'green_cube', 'hammer': 'hammer'}),
+    ('hammer_under_box', {'cover_left': 'white_box_cover', 'cover_right': 'white_box_cover',
+                          'block': 'green_cube', 'hammer': 'hammer'}),
 ])
 def test_fixed_real_eval_episodes(task, assets):
     folder = EVALUATION / (task + '_fixed')
@@ -33,7 +36,7 @@ def test_fixed_real_eval_episodes(task, assets):
     for row in records:
         filename = Path(row['config'])
         run, episode = filename.parent.name, int(filename.stem)
-        source_task = 'hammer_under_box_hit_cuboid' if task == 'hit_the_block' else task
+        source_task = 'hammer_under_box_hit_cuboid' if task == 'hammer_under_box' else task
         assert row['source'] == f'real_eval-{source_task}-{run}_episode_abs_{episode}.hdf5'
         assert read_config(folder / filename)['task'] == {'ref': f'../../../../tasks/{task}_fixed.yaml'}
         resolved = resolve_experiment(folder / filename)
@@ -70,13 +73,21 @@ def test_fixed_real_eval_episodes(task, assets):
             assert np.linalg.norm(xy['pen'] - xy['cap']) > .12
             pen_bounds = objects['pen']['bounds_world']
             assert pen_bounds['max'][2] - pen_bounds['min'][2] < .02
-        if task == 'hit_the_block':
+        if task == 'hammer_under_box':
             covered = 'cover_left' if episode < 5 else 'cover_right'
             assert row['hammer_under'] == covered
+            assert xy['cover_left'][1] - xy['cover_right'][1] > .2
             assert np.linalg.norm(xy['hammer'] - xy[covered]) < .025
-            assert np.linalg.norm(xy['cover_left'] - xy['cover_right']) > .2
-            assert objects[covered]['asset']['physics']['collision'] == 'sdf'
-            assert objects['hammer']['bounds_world']['max'][2] < objects[covered]['bounds_world']['max'][2]
+            cover, hammer = objects[covered], objects['hammer']
+            assert cover['asset']['physics']['collision'] == 'sdf'
+            pose = relative_pose(cover['pose_world'], hammer['pose_world'])
+            vertices = placement_vertices(hammer['asset'], hammer['scale'])
+            in_cover = (vertices @ rotation_matrix(pose[3:]).T + pose[:3]) / cover['scale']
+            # Bounds just inside the end walls, side walls and roof of the unscaled cover USD.
+            assert np.all(np.abs(in_cover[:, :2]) < [.45, .16])
+            assert in_cover[:, 2].max() < .07
+            tabletop = objects['table']['bounds_world']['max'][2]
+            assert hammer['bounds_world']['min'][2] == pytest.approx(tabletop + .001)
 
 
 @pytest.mark.parametrize('pose_name', ['real_eval_init_pose', 'real_eval_init_pose_2'])
@@ -92,12 +103,12 @@ def test_select_recorded_pose_for_fixed_layouts(tmp_path, pose_name):
     assert Path(expected_pose['source']['hdf5']).stem == pose_name
     assert expected_pose['source']['frame_index'] == 0
 
-    for group in ('cap_pen_fixed', 'hit_the_block_fixed', 'put_block_back_fixed', 'swap_food_v2_fixed'):
+    for group in ('cap_pen_fixed', 'hammer_under_box_fixed', 'put_block_back_fixed', 'swap_food_v2_fixed'):
         task_path = tasks / f'{group}.yaml'
         task = read_config(task_path)
         task['ref'] = 'fixed_eval_initial_pose.yaml'
         selected_pose = expected_pose
-        if group == 'hit_the_block_fixed':
+        if group == 'hammer_under_box_fixed':
             other = 'real_eval_init_pose_2' if pose_name == 'real_eval_init_pose' else 'real_eval_init_pose'
             task['ref'] = f'initial_poses/{other}.yaml'
             selected_pose = read_config(tasks / task['ref'])['initial_pose']

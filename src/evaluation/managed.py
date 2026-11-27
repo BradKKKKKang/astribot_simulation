@@ -5,7 +5,6 @@ The evaluator remains three-valued. Terminal success is latched by this owner.
 """
 from collections import OrderedDict
 import copy
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -13,6 +12,7 @@ import threading
 import time
 
 from .online import OnlineEvaluator
+from .run_naming import allocate_run_dir_name, extract_model_name
 from .trace import EpisodeTrace
 from src.simulation_config.experiment_config import fingerprint
 
@@ -27,7 +27,13 @@ class ProtocolError(ValueError):
         self.code = code
 
 
-def validate_managed_config(resolved, data):
+def validate_managed_config(resolved, data, *, num_envs=1):
+    if type(num_envs) is not int or num_envs not in (1, 4):
+        raise ValueError('managed num_envs must be 1 or 4')
+    if num_envs > 1 and any(obj['asset']['physics']['body_type'] not in ('static', 'kinematic', 'dynamic')
+                            for obj in data['scene_objects']):
+        raise ValueError('parallel managed evaluation requires rigid bodies')
+    data['num_envs'] = num_envs
     runtime = resolved['sections'].get('runtime', {})
     evaluation = runtime.get('evaluation', {})
     if set(evaluation) != {'episodes', 'max_steps', 'seed'}:
@@ -89,8 +95,15 @@ def _write_json(path, value):
 class ManagedEvaluation:
     """Single simulation owner; Atlas alone chooses the next episode."""
 
-    def __init__(self, resolved):
+    num_envs = 1
+    version = 1
+    identity_fields = IDENTITY
+
+    def __init__(self, resolved, *, experiment_path=None):
         self.resolved = copy.deepcopy(resolved)
+        self.experiment_path = experiment_path
+        self.model_name = extract_model_name(experiment_path, resolved=self.resolved)
+        self.run_dir_name = None
         self.sections = self.resolved['sections']
         self.config_fingerprint = fingerprint(self.sections)
         self.evaluation = copy.deepcopy(self.sections['runtime']['evaluation'])
@@ -128,14 +141,14 @@ class ManagedEvaluation:
         self.stop_reason = 'aborted'
         self.wake = threading.Event()
         self.trace = None
+        self.demo = None
 
     def state(self):
         return {'run_id': self.run_id, 'episode_id': self.episode_id,
                 'step_id': self.step_id, 'phase': self.phase}
 
-    @staticmethod
-    def response(request_id, status, **fields):
-        return {'schema_version': 1, 'request_id': request_id, 'status': status, **fields}
+    def response(self, request_id, status, **fields):
+        return {'schema_version': self.version, 'request_id': request_id, 'status': status, **fields}
 
     def _error(self, request_id, code, message, uncertain=False):
         return self.response(request_id, 'error', error={'code': code, 'message': message,
@@ -159,10 +172,12 @@ class ManagedEvaluation:
     def submit(self, request):
         request_id = request.get('request_id') if isinstance(request, dict) else None
         try:
-            if not isinstance(request, dict) or set(request) - {'schema_version', 'op', 'request_id', 'payload', *IDENTITY}:
+            if not isinstance(request, dict) or set(request) - {'schema_version', 'op', 'request_id', 'payload', *self.identity_fields}:
                 raise ProtocolError('invalid_request', 'unknown request fields')
-            if request.get('schema_version') != 1 or type(request.get('schema_version')) is not int:
-                raise ProtocolError('invalid_request', 'schema_version must be 1')
+            version = request.get('schema_version')
+            probe = request.get('op') == 'describe' and version == 1
+            if type(version) is not int or (version != self.version and not probe):
+                raise ProtocolError('invalid_request', f'operation requires schema_version {self.version}')
             if not isinstance(request_id, str) or not 1 <= len(request_id) <= 256:
                 raise ProtocolError('invalid_request', 'request_id must be a nonempty string up to 256 characters')
             signature = fingerprint(request)
@@ -184,11 +199,13 @@ class ManagedEvaluation:
                               'config_fingerprint': self.config_fingerprint}
                     if op == 'describe':
                         result.update(config_fingerprint=self.config_fingerprint, managed=True, dt=.01, frame_skip=1,
+                                      num_envs=self.num_envs, managed_rpc_versions=[self.version],
                                       evaluation=self.evaluation, parts=self.parts,
                                       task={**{k: self.sections['task'].get(k, '') for k in ('name', 'instruction')},
                                             'success_configured': bool(self.sections['task'].get('success', {}).get('predicates')),
                                             'motion_test': self.sections['task'].get('motion_test', False)})
-                    return self.response(request_id, 'completed', result=copy.deepcopy(result))
+                    return {**self.response(request_id, 'completed', result=copy.deepcopy(result)),
+                            'schema_version': version}
                 self._validate_identity(request)
                 if self._retired_cleanup(request):
                     self.signatures[request_id] = signature
@@ -286,19 +303,7 @@ class ManagedEvaluation:
                 raise ProtocolError('invalid_batch', 'step requires dt=0.01, commands and capture_images')
             if type(payload['capture_images']) is not bool:
                 raise ProtocolError('invalid_batch', 'capture_images must be boolean')
-            commands = payload['commands']
-            if not isinstance(commands, dict) or set(commands) != set(self.command_parts):
-                raise ProtocolError('invalid_batch', 'commands must contain every non-chassis part exactly once')
-            for part, expected in self.command_parts.items():
-                value = commands[part]
-                if not isinstance(value, dict) or set(value) != {'joint_names', 'position', 'velocity'} or value['joint_names'] != expected['joint_names']:
-                    raise ProtocolError('invalid_batch', 'joint names/order differ for ' + part)
-                for key in ('position', 'velocity'):
-                    vector = value[key]
-                    if not isinstance(vector, list) or len(vector) != expected['dof'] or not all(type(x) in (int, float) and math.isfinite(x) for x in vector):
-                        raise ProtocolError('invalid_batch', 'nonfinite or incomplete ' + key + ' for ' + part)
-                if expected['position_unit'] == 'percent' and not all(0 <= x <= 100 for x in value['position']):
-                    raise ProtocolError('invalid_batch', 'gripper position must be 0..100 percent')
+            self._validate_commands(payload['commands'])
         elif op == 'snapshot':
             if payload or request['step_id'] != self.step_id or self.snapshot is None or self.phase not in ('ready', 'terminal'):
                 raise ProtocolError('stale_identity', 'snapshot must refer to the current completed step')
@@ -307,6 +312,20 @@ class ManagedEvaluation:
                 raise ProtocolError('invalid_request', 'stop reason must be aborted or error')
             if not cancelling_reset and request['step_id'] not in (self.step_id, self.step_id + 1):
                 raise ProtocolError('stale_identity', 'stop step must be current or in flight')
+
+    def _validate_commands(self, commands):
+        if not isinstance(commands, dict) or set(commands) != set(self.command_parts):
+            raise ProtocolError('invalid_batch', 'commands must contain every non-chassis part exactly once')
+        for part, expected in self.command_parts.items():
+            value = commands[part]
+            if not isinstance(value, dict) or set(value) != {'joint_names', 'position', 'velocity'} or value['joint_names'] != expected['joint_names']:
+                raise ProtocolError('invalid_batch', 'joint names/order differ for ' + part)
+            for key in ('position', 'velocity'):
+                vector = value[key]
+                if not isinstance(vector, list) or len(vector) != expected['dof'] or not all(type(x) in (int, float) and math.isfinite(x) for x in vector):
+                    raise ProtocolError('invalid_batch', 'nonfinite or incomplete ' + key + ' for ' + part)
+            if expected['position_unit'] == 'percent' and not all(0 <= x <= 100 for x in value['position']):
+                raise ProtocolError('invalid_batch', 'gripper position must be 0..100 percent')
 
     def process_one(self, env):
         """Run at most one operation; called only from the simulation main thread."""
@@ -318,101 +337,139 @@ class ManagedEvaluation:
             self.executing = request
         request_id, op = request['request_id'], request['op']
         try:
-            if op == 'reset':
-                self.trace = None
-                with self.lock:
-                    if request['run_id'] != self.run_id:
-                        self.records = []
-                    self.run_id, self.episode_id, self.step_id = request['run_id'], request['episode_id'], 0
-                    self.phase = 'resetting'
-                    self.seed = request['payload']['seed']
-                    self.started = time.monotonic()
-                    self.terminal = {'done': False, 'reason': None}
-                    self.snapshot = None
-                    self.reset_layout = {}
-                    index = self.episode_id - 1
-                    member = self.members[index] if self.members else self.resolved
-                    self.layout = self.sections['layouts'][index] if self.members else None
-                    self.evaluator = OnlineEvaluator(member)
-                env.set_managed_lease(True)
-                if self.members:
-                    env.reset(seed=self.seed, options=self.reset_options[index])
-                else:
-                    env.reset(seed=self.seed)
-                root = self.evaluator.sections.get('output', {}).get('root')
-                if root:
-                    self.trace = EpisodeTrace(root, self.run_id, self.episode_id, {
-                        'config_fingerprint': self.config_fingerprint, 'seed': self.seed,
-                        'dt': .01, 'parts': self.parts, 'resolved_config': member,
-                        **({'layout': self.layout} if self.members else {}),
-                        'command_semantics': 'Atlas SDK joint commands received by simulation; not raw model actions',
-                    })
-                    if hasattr(env, 'managed_diagnostics_start'):
-                        diagnostics = env.managed_diagnostics_start(self.trace.directory)
-                        self.trace.append('diagnostics', **diagnostics)
-                if self.sections['task'].get('motion_test') and hasattr(env, 'managed_video_start'):
-                    env.managed_video_start()
-                env.managed_publish_feedback()
-                self.evaluator.observe(env, reset=True)
-                self.reset_layout = copy.deepcopy(self.evaluator.observations.get('objects', {}))
-                with self.lock:
-                    self.phase = 'ready'
-                result = {'snapshot': self._complete_boundary(env, True)}
-            elif op == 'step':
-                if self.trace:
-                    self.trace.append('command', request_id=request_id, step_id=request['step_id'],
-                                      sim_time_s=request['step_id'] * .01,
-                                      commands=request['payload']['commands'])
-                env.managed_step(request['payload']['commands'])
-                with self.lock:
-                    self.step_id = request['step_id']
-                self.evaluator.observe(env)
-                result = {'snapshot': self._complete_boundary(env, request['payload']['capture_images'])}
-            elif op == 'snapshot':
-                result = {'snapshot': self._snapshot(env, True)}
-            elif op == 'stop':
-                if hasattr(env, 'managed_video_stop'):
-                    env.managed_video_stop()
-                with self.lock:
-                    if not self.terminal['done'] and self.started is not None:
-                        self._finish(request.get('payload', {}).get('reason', 'aborted'))
-                    self.phase = 'stopped'
-                    self.retired_runs.add(request['run_id'])
-                    self.stop_requested = False
-                env.set_managed_lease(False)
-                result = {'state': self.state(), 'terminal': copy.deepcopy(self.terminal)}
-            else:  # Explicit Replay lease; the factory controls continuous steps.
-                enabled = request['payload']['enabled']
-                env.set_managed_lease(False)
-                with self.lock:
-                    if not enabled:
-                        self.retired_runs.add(request['run_id'])
-                    self.phase = 'replay' if enabled else 'idle'
-                    self.run_id = request['run_id'] if enabled else None
-                    self.episode_id, self.step_id = request['episode_id'], 0
-                result = {'state': self.state()}
+            result = self._execute(request, env)
             response = self.response(request_id, 'completed', result=result)
         except Exception as error:
-            if self.trace:
-                try:
-                    self.trace.append('execution_error', request_id=request_id, op=op,
-                                      requested_step_id=request['step_id'], completed_step_id=self.step_id,
-                                      message=str(error), execution_uncertain=True)
-                except Exception:
-                    pass  # Preserve the original failure if storage itself failed.
-            with self.lock:
-                self.phase = 'error'
-                try:
-                    if self.started is not None and not self.terminal['done']:
-                        self._finish('error', str(error))
-                except Exception as report_error:
-                    error = RuntimeError(f'{error}; report failed: {report_error}')
+            try:
+                self._execution_failed(request, error)
+            except Exception as report_error:
+                error = RuntimeError(f'{error}; report failed: {report_error}')
             self.phase = 'error'
             response = self._error(request_id, 'execution_error', str(error), True)
         with self.lock:
             self.executing = None
             self._cache(request_id, response)
         return True
+
+    def _execution_failed(self, request, error):
+        try:
+            if self.trace:
+                self.trace.append('execution_error', request_id=request['request_id'], op=request['op'],
+                                  requested_step_id=request['step_id'], completed_step_id=self.step_id,
+                                  message=str(error), execution_uncertain=True)
+        finally:
+            with self.lock:
+                self.phase = 'error'
+                if self.started is not None and not self.terminal['done']:
+                    self._finish('error', str(error))
+
+    def _execute(self, request, env):
+        op, request_id = request['op'], request['request_id']
+        if op == 'reset':
+            self._begin_episode(request['run_id'], request['episode_id'], request['payload']['seed'])
+            env.set_managed_lease(True)
+            if self.members:
+                env.reset(seed=self.seed, options=self.reset_options[self.episode_id - 1])
+            else:
+                env.reset(seed=self.seed)
+            self._start_trace(env)
+            if self.sections['task'].get('motion_test') and hasattr(env, 'managed_video_start'):
+                env.managed_video_start()
+            env.managed_publish_feedback()
+            self.evaluator.observe(env, reset=True)
+            self.reset_layout = copy.deepcopy(self.evaluator.observations.get('objects', {}))
+            with self.lock:
+                self.phase = 'ready'
+            result = {'snapshot': self._complete_boundary(env, True)}
+        elif op == 'step':
+            if self.trace:
+                self.trace.append('command', request_id=request_id, step_id=request['step_id'],
+                                  sim_time_s=request['step_id'] * .01,
+                                  commands=request['payload']['commands'])
+            env.managed_step(request['payload']['commands'])
+            with self.lock:
+                self.step_id = request['step_id']
+            self.evaluator.observe(env)
+            result = {'snapshot': self._complete_boundary(env, request['payload']['capture_images'])}
+        elif op == 'snapshot':
+            result = {'snapshot': self._snapshot(env, True)}
+        elif op == 'stop':
+            if hasattr(env, 'managed_video_stop'):
+                env.managed_video_stop()
+            with self.lock:
+                if not self.terminal['done'] and self.started is not None:
+                    self._finish(request.get('payload', {}).get('reason', 'aborted'))
+                self.phase = 'stopped'
+                self.retired_runs.add(request['run_id'])
+                self.stop_requested = False
+            env.set_managed_lease(False)
+            result = {'state': self.state(), 'terminal': copy.deepcopy(self.terminal)}
+        else:  # Explicit Replay lease; the factory controls continuous steps.
+            enabled = request['payload']['enabled']
+            env.set_managed_lease(False)
+            with self.lock:
+                if not enabled:
+                    self.retired_runs.add(request['run_id'])
+                self.phase = 'replay' if enabled else 'idle'
+                self.run_id = request['run_id'] if enabled else None
+                self.episode_id, self.step_id = request['episode_id'], 0
+            result = {'state': self.state()}
+        return result
+
+    def _output_roots(self):
+        roots = []
+        root = self.sections.get('output', {}).get('root')
+        if root:
+            roots.append(root)
+        if self.members:
+            member_root = self.members[0]['sections'].get('output', {}).get('root')
+            if member_root and member_root not in roots:
+                roots.append(member_root)
+        return roots
+
+    def _allocate_run_dir(self, run_id):
+        return allocate_run_dir_name(run_id, model=self.model_name, roots=self._output_roots())
+
+    def _begin_episode(self, run_id, episode_id, seed, *, run_dir_name=None):
+        self.demo = None
+        self.trace = None
+        with self.lock:
+            if run_id != self.run_id:
+                self.records = []
+            if run_dir_name is not None:
+                self.run_dir_name = run_dir_name
+            elif run_id != self.run_id or not self.run_dir_name:
+                self.run_dir_name = self._allocate_run_dir(run_id)
+            self.run_id, self.episode_id, self.step_id = run_id, episode_id, 0
+            self.phase = 'resetting'
+            self.seed = seed
+            self.started = time.monotonic()
+            self.terminal = {'done': False, 'reason': None}
+            self.snapshot = None
+            self.reset_layout = {}
+            index = self.episode_id - 1
+            member = self.members[index] if self.members else self.resolved
+            self.layout = self.sections['layouts'][index] if self.members else None
+            self.evaluator = OnlineEvaluator(member)
+
+    def _start_trace(self, env):
+        root = self.evaluator.sections.get('output', {}).get('root')
+        if root:
+            if not self.run_dir_name:
+                self.run_dir_name = self._allocate_run_dir(self.run_id)
+            self.trace = EpisodeTrace(root, self.run_id, self.episode_id, {
+                'config_fingerprint': self.config_fingerprint, 'seed': self.seed,
+                'dt': .01, 'parts': self.parts, 'resolved_config': self.members[self.episode_id - 1] if self.members else self.resolved,
+                **({'layout': self.layout} if self.members else {}),
+                'command_semantics': 'Atlas SDK joint commands received by simulation; not raw model actions',
+            }, run_dir=self.run_dir_name)
+            if hasattr(env, 'managed_diagnostics_start'):
+                diagnostics = env.managed_diagnostics_start(self.trace.directory)
+                self.trace.append('diagnostics', **diagnostics)
+            if hasattr(env, 'managed_rgb'):
+                from .demo import EpisodeDemo
+                self.demo = EpisodeDemo(self.trace.directory)
+                self.demo_read_rgb = env.managed_rgb
 
     def _complete_boundary(self, env, images):
         # Feedback/camera failures are execution errors even when the task
@@ -426,6 +483,9 @@ class ManagedEvaluation:
                               snapshot_id=snapshot['snapshot_id'], joints=snapshot['joints'],
                               objects=self.evaluator.observations.get('objects', {}),
                               diagnostics=diagnostics)
+        from .demo import sample_due
+        if self.demo is not None and sample_due(self.step_id):
+            self.demo.append(self.step_id, self.demo_read_rgb)
         with self.lock:
             self._check_terminal()
             snapshot['terminal'] = copy.deepcopy(self.terminal)
@@ -496,7 +556,11 @@ class ManagedEvaluation:
             report['error'] = error
         if self.trace:
             report['diagnostic_artifacts'] = self.trace.artifacts
+        if self.demo is not None:
+            self.demo.append(self.step_id, self.demo_read_rgb)
+            report['demo'] = self.demo.finish()
         self.records.append(report)
+        self.records.sort(key=lambda entry: entry["episode_id"])
         try:
             if self.trace:
                 self.trace.append('terminal', step_id=self.step_id, terminal=self.terminal, error=error)
@@ -519,8 +583,9 @@ class ManagedEvaluation:
         root = self.sections.get('output', {}).get('root')
         if not root:
             return
-        # The owner ID is opaque and must never become an unvalidated path.
-        run_dir = Path('run-' + hashlib.sha256(self.run_id.encode()).hexdigest()[:24])
+        if not self.run_dir_name:
+            self.run_dir_name = self._allocate_run_dir(self.run_id)
+        run_dir = Path(self.run_dir_name)
         episode_root = Path(self.evaluator.sections['output']['root']).expanduser()
         _write_json(episode_root / run_dir / f'episode-{self.episode_id:06d}.json', report)
         counts = {reason: sum(r['terminal']['reason'] == reason for r in self.records)

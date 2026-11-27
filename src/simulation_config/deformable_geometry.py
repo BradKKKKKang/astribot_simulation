@@ -6,6 +6,19 @@ import numpy as np
 from .glb_geometry import rotation_matrix
 
 
+def validate_stiffgipc_profile(values):
+    positive = {'dt', 'cloth_young_modulus', 'bend_young_modulus', 'absolute_dhat',
+                'pcg_tol', 'newton_tol', 'cloth_cloth_mu'}
+    fields = positive | {'poisson_rate', 'strain_rate', 'cloth_pad_mu', 'cloth_table_mu'}
+    if not isinstance(values, dict) or set(values) != fields:
+        raise ValueError('invalid StiffGIPC material fields')
+    for key, value in values.items():
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0 or (key in positive and value == 0):
+            raise ValueError(f'invalid StiffGIPC material value: {key}')
+    if values['poisson_rate'] >= .5:
+        raise ValueError('invalid StiffGIPC Poisson ratio')
+
+
 def validate_material(kind, values):
     required = {'surface': {'areal_density_kg_m2', 'thickness_m', 'bend_stiffness_pa',
                             'tri_ke_pa', 'tri_ka_pa', 'edge_ke_nm'},

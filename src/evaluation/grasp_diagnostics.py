@@ -43,9 +43,11 @@ def read_contact_view(view, dt):
 
 
 class GraspDiagnostics:
-    def __init__(self, env, directory):
+    def __init__(self, env, directory, env_id=0):
         import omni.usd
         self.env = env
+        self.env_id = env_id
+        self.root = f'/World/envs/env_{env_id}/'
         self.stage = omni.usd.get_context().get_stage()
         self.views = {}
         self.failures = {}
@@ -53,10 +55,10 @@ class GraspDiagnostics:
                         if 'gripper' in name and name.endswith(('_Link_L11', '_Link_R11'))]
         # The articulation prim is nested under the spawned robot wrapper.
         self.body_paths = {prim.GetName(): str(prim.GetPath()) for prim in self.stage.Traverse()
-                           if prim.GetName() in self.fingers}
+                           if prim.GetName() in self.fingers and str(prim.GetPath()).startswith(self.root)}
         # GPU contact filters support rigid bodies. A static mesh's Xform path
         # is unsupported and would otherwise silently report zero contacts.
-        self.filters = ['/World/SceneObjects/' + spec['name'] for spec in env.scene_object_specs
+        self.filters = [self.root + spec['name'] for spec in env.scene_object_specs
                         if spec['asset']['physics']['body_type'] == 'dynamic']
         for name in self.fingers:
             try:
@@ -127,7 +129,7 @@ class GraspDiagnostics:
         from pxr import Usd, UsdGeom, UsdPhysics
         from omni.physx import get_physx_cooking_interface
         cooking = get_physx_cooking_interface()
-        bodies = {**self.body_paths, **{spec['name']: '/World/SceneObjects/' + spec['name']
+        bodies = {**self.body_paths, **{spec['name']: self.root + spec['name']
                                      for spec in self.env.scene_object_specs
                                      if spec['asset']['physics']['body_type'] == 'dynamic'
                                      and spec['asset']['physics']['collision'] == 'convex_hull'}}
@@ -171,16 +173,16 @@ class GraspDiagnostics:
         robot = self.env.robot
         data = robot.data
         finger_poses = {
-            name: pose_from_isaac(_array(data.body_link_pose_w[0, robot.body_names.index(name)])).tolist()
+            name: pose_from_isaac(_array(data.body_link_pose_w[self.env_id, robot.body_names.index(name)])).tolist()
             for name in self.fingers
         }
         objects = {}
         for name, key in self.env.scene_object_keys['dynamic'].items():
             body = self.env.scene[key].data
-            pose = pose_from_isaac(_array(body.root_link_pose_w[0]))
-            objects[name] = pose.tolist() + _array(body.root_com_vel_w[0]).tolist()
+            pose = pose_from_isaac(_array(body.root_link_pose_w[self.env_id]))
+            objects[name] = pose.tolist() + _array(body.root_com_vel_w[self.env_id]).tolist()
         result = {'status': 'ok', 'joint_names': list(robot.joint_names),
-                  'joints': {key: _array(getattr(data, attr)[0]).tolist() for key, attr in (
+                  'joints': {key: _array(getattr(data, attr)[self.env_id]).tolist() for key, attr in (
                       ('position', 'joint_pos'), ('velocity', 'joint_vel'),
                       ('position_target', 'joint_pos_target'), ('velocity_target', 'joint_vel_target'))},
                   'finger_pose_world': finger_poses, 'objects': objects,
@@ -191,7 +193,7 @@ class GraspDiagnostics:
         if reset:
             result['contacts'] = {'status': 'not_sampled', 'reason': 'reset has no completed physics step'}
             return result
-        result['joints']['implicit_pd_estimate'] = _array(data.applied_torque[0]).tolist()
+        result['joints']['implicit_pd_estimate'] = _array(data.applied_torque[self.env_id]).tolist()
         for name, view in self.views.items():
             try:
                 result['contacts'][name] = read_contact_view(view, self.env.dt)

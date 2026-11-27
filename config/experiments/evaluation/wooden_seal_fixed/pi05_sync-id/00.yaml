@@ -11,5 +11,5 @@ task:
   ref: ../../../../tasks/wooden_seal_fixed.yaml
 runtime:
   simulation: {physics_preset: physx_xpbd, dt: 0.01, frame_skip: 1}
-  evaluation: {episodes: 1, max_steps: 4500, seed: 0}
+  evaluation: {episodes: 1, max_steps: 4000, seed: 0}
 output: {root: outputs/evaluation/wooden_seal_fixed/pi05_sync-id/00}

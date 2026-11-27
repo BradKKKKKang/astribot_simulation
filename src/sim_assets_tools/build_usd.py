@@ -11,7 +11,7 @@ import shutil
 import tempfile
 from uuid import uuid4
 
-from src.simulation_config.asset_catalog import PRESETS, USD_ROOT, identifier
+from src.simulation_config.asset_catalog import ASSET_PRESETS, USD_ROOT, identifier
 from src.simulation_config.experiment_config import fingerprint, read_json
 from src.simulation_config.robot_profile import ROOT
 from src.simulation_config.scene_assets import _asset_profile
@@ -152,7 +152,7 @@ def compile_one(out, asset, previous, kind, geometry_input, variant, base=None, 
         if kind != 'none':
             validate_material(kind, material)
         record['physics'][v] = {}
-        for preset in PRESETS[:1] if kind == 'cable' else PRESETS:
+        for preset in ASSET_PRESETS[:1] if kind == 'cable' else ASSET_PRESETS:
             path = out / f'{name}_{v}_{preset}_phys.usd'
             from importlib.metadata import version
             writer_key = fingerprint([record['geometry']['sha256'], material, preset, version('isaaclab'),

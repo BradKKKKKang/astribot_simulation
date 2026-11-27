@@ -24,7 +24,7 @@ runtime:
     frame_skip: 1
   evaluation:
     episodes: 1
-    max_steps: 2000
+    max_steps: 6000
     seed: 0
 output:
   root: outputs/evaluation/penholder_fixed/pi05_sync-id/03

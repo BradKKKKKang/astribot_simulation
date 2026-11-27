@@ -67,24 +67,36 @@ def physics_config(preset, specs, robot=True):
     materials = [s['asset']['material_config'] for s in flexible]
     surfaces = [s['asset']['material_config'] for s in flexible if s['asset']['kind'] == 'surface']
     distances = [m['thickness_m'] for m in surfaces if m['self_collision']]
-    solver = VBDSolverCfg(iterations=max([16, *(m.get('iterations', 0) for m in materials)]),
-                          rigid_body_particle_contact_buffer_size=2048,
-                          particle_self_contact_radius=max(distances, default=.005),
-                          particle_self_contact_margin=max([*distances, *(m['contact_offset_m'] for m in surfaces)], default=.005),
-                          particle_enable_self_contact=any(m.get('self_collision') for m in materials))
-    if robot and flexible:
+    if preset == 'newton_agipc' and flexible:
+        from src.agipc.config import AGIPCSolverCfg
+        if any(spec['asset']['kind'] != 'surface' for spec in flexible):
+            raise ValueError('Newton AGIPC currently supports triangular cloth surfaces')
+        solver = AGIPCSolverCfg(self_contact=any(m.get('self_collision') for m in surfaces))
+    else:
+        solver = VBDSolverCfg(iterations=max([16, *(m.get('iterations', 0) for m in materials)]),
+                              rigid_body_particle_contact_buffer_size=2048,
+                              particle_self_contact_radius=max(distances, default=.005),
+                              particle_self_contact_margin=max([*distances, *(m['contact_offset_m'] for m in surfaces)], default=.005),
+                              particle_enable_self_contact=any(m.get('self_collision') for m in materials))
+    dynamic_rigid = any(s['asset']['kind'] == 'none' and s['asset'].get('physics', {}).get('body_type') == 'dynamic'
+                        for s in specs)
+    use_rigid_solver = robot or (preset == 'newton_agipc' and dynamic_rigid)
+    if use_rigid_solver and flexible:
         from isaaclab_contrib.coupling import CouplerEntryCfg, CouplerProxyCfg, CouplerProxyMappingCfg
         path = '/World/envs/env_0/'
-        rigid = [path + 'Robot', *(path + s['name'] for s in specs if s['asset']['kind'] == 'none')]
+        rigid = ([path + 'Robot'] if robot else []) + [path + s['name'] for s in specs if s['asset']['kind'] == 'none']
         cables = [path + s['name'] for s in flexible if s['asset']['kind'] == 'cable']
         proxy = CouplerProxyMappingCfg(source='rigid', destination='soft', bodies=rigid)
         proxy.collision_pipeline = cable_contacts if cables else particle_contacts
+        if preset == 'newton_agipc':
+            proxy.mode = 'staggered'
+            proxy.collision_pipeline = None
         solver = CouplerProxyCfg(entries=[
             CouplerEntryCfg(name='rigid', solver_cfg=MJWarpSolverCfg(integrator='implicitfast'),
                             bodies=rigid),
             CouplerEntryCfg(name='soft', solver_cfg=solver, bodies=cables, all_particles=True, include_static_shapes=True)],
             proxies=[proxy])
-    elif robot:
+    elif use_rigid_solver:
         solver = MJWarpSolverCfg(integrator='implicitfast')
     from isaaclab_newton.physics.newton_manager_cfg import NewtonSoftContactCfg
     friction = [m['friction'] for m in materials if 'friction' in m]

@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 
 import newton
 import numpy as np
+import warp as wp
+from isaaclab_contrib.coupling.coupler import NewtonCouplerManager
 from isaaclab_newton.physics.newton_manager import NewtonManager
 from newton._src.solvers.coupled.interface import CouplingInterface
 from newton.solvers import SolverBase
@@ -15,12 +17,35 @@ from scipy.spatial.transform import Rotation
 from stiff_physics.engine import Config, Engine
 
 from .prepare import FINGERS
+from .stiffgipc_cfg import StiffGIPCTowelCfg
+from .stiffgipc_material import dry_profile, load_table, mesh_load_lock, native_material, opposing_body_mu
+
+
+class NewtonStiffTowelCouplerManager(NewtonCouplerManager):
+    @staticmethod
+    def _requires_external_contacts(solver_cfg):
+        if isinstance(solver_cfg, StiffGIPCTowelCfg):
+            return False
+        return NewtonCouplerManager._requires_external_contacts(solver_cfg)
+
+
+@wp.kernel
+def _copy_shell_positions(vertices: wp.array(dtype=wp.vec3d), indices: wp.array(dtype=int),
+                          positions: wp.array(dtype=wp.vec3), center: wp.vec2, half_size: wp.vec2,
+                          min_margin: wp.array(dtype=float)):
+    i = wp.tid()
+    p = wp.vec3(vertices[indices[i]])
+    positions[i] = p
+    margin = wp.min(half_size[0] - wp.abs(p[0] - center[0]), half_size[1] - wp.abs(p[1] - center[1]))
+    if not wp.isfinite(p):
+        margin = -wp.inf
+    wp.atomic_min(min_margin, 0, margin)
 
 
 class StiffGIPCTowelManager(NewtonManager):
     @classmethod
     def _create_solver(cls, model, solver_cfg):
-        return StiffTowel(model, solver_cfg.material)
+        return StiffTowel(model, solver_cfg.material, solver_cfg.profile)
 
 
 def pose_matrix(pose):
@@ -44,7 +69,7 @@ class JawDrive:
 
 
 class StiffTowel(SolverBase, CouplingInterface):
-    def __init__(self, model, material):
+    def __init__(self, model, material, profile=None):
         super().__init__(model)
         if (
             not self.device.is_cuda
@@ -56,11 +81,19 @@ class StiffTowel(SolverBase, CouplingInterface):
                 "The StiffGIPC towel demo requires one CUDA world with a triangular shell"
             )
         self.material = material
+        self.profile = dry_profile()[1] if profile is None else profile
         self.engine = None
+        self.measure_jaw_error = True
 
     def initialize(self, state, dt):
         m = self.material
-        self.dt = dt
+        self.source_dt = dt
+        self.stride = round(self.profile["dt"] / dt)
+        if self.stride < 1 or not np.isclose(self.stride * dt, self.profile["dt"], atol=1e-10, rtol=1e-6):
+            raise ValueError("StiffGIPC dt must be a positive integer multiple of the source timestep")
+        self.phase_step = 0
+        self.iterations = []
+        self.cap_hits = 0
         self.max_jaw_error = 0.0
         model = self.model
         poses = state.body_q.numpy()
@@ -69,7 +102,6 @@ class StiffTowel(SolverBase, CouplingInterface):
         body_ids = model.shape_body.numpy()
         types = model.shape_type.numpy()
         flags = model.shape_flags.numpy()
-        mu = model.shape_material_mu.numpy()
         (table,) = [
             i for i, label in enumerate(model.shape_label) if label.endswith("/TabletopContact")
         ]
@@ -78,26 +110,15 @@ class StiffTowel(SolverBase, CouplingInterface):
             table_pose[:3, :3], np.eye(3), atol=1e-6
         ):
             raise ValueError("The towel benchmark requires a horizontal axis-aligned tabletop")
-        self.table_xy = table_pose[:2, 3]
-        self.half_extents = scales[table, :2]
-        self.table_margin = float("inf")
+        self.table_xy = wp.vec2(table_pose[:2, 3])
+        self.half_extents = wp.vec2(scales[table, :2])
+        self.min_table_margin = wp.array([np.inf], dtype=float, device=self.device)
         self.parameters = dict(
-            dt=dt,
+            **native_material(self.profile, m),
             cuda_device=self.device.ordinal,
             gravity=model.gravity.numpy()[0].tolist(),
             ground_normal=(0, 0, 1),
-            ground_offset=float(table_pose[2, 3] + scales[table, 2]),
-            gd_friction_rate=float(np.sqrt(mu[table] * m["friction"])),
-            absolute_dhat=m["contact_offset_m"],
-            friction_rate=m["friction"],
-            cloth_young_modulus=m["youngs_modulus_pa"],
-            bend_young_modulus=m["bend_stiffness_pa"],
-            poisson_rate=m["poissons_ratio"],
-            semi_implicit_enabled=True,
-            semi_implicit_beta_tol=0.05,
-            newton_tol=0.05,
-            cloth_density=m["areal_density_kg_m2"] / m["thickness_m"],
-            cloth_thickness=m["thickness_m"],
+            ground_offset=0.,
         )
         # The native loader caches METIS permutations by mesh number and vertex count.
         # Keep each scene's cache private, with the wheel's original ABD settings.
@@ -106,53 +127,71 @@ class StiffTowel(SolverBase, CouplingInterface):
         (assets / "scene").symlink_to(
             files("stiff_physics").joinpath("data", "scene"), target_is_directory=True
         )
-        engine = self.engine = Engine(Config(assets_dir=str(assets) + "/", **self.parameters))
+        config = Config(assets_dir=str(assets) + "/", **self.parameters)
+        self.newton_cap = config.native.newton_iter_cap
+        engine = self.engine = Engine(config)
         engine.native.set_log_level(0)
-        self.drives = []
-        for i, body in enumerate(body_ids):
-            if not flags[i] & int(newton.ShapeFlags.COLLIDE_PARTICLES):
-                continue
-            kind = newton.GeoType(int(types[i]))
-            if body < 0 or i == table:
-                continue  # The native plane represents the tabletop within its measured footprint.
-            name = model.body_label[body].rsplit("/", 1)[-1]
-            if kind not in (newton.GeoType.MESH, newton.GeoType.CONVEX_MESH) or name not in FINGERS:
-                raise ValueError(f"Unexpected towel proxy {name} ({kind.name})")
-            mesh = model.shape_source[i]
-            vertices = np.asarray(mesh.vertices) * scales[i]
-            faces = np.asarray(mesh.indices).reshape(-1, 3)
-            link = pose_matrix(poses[body])
-            world = apply_pose(link @ pose_matrix(shapes[i]), vertices)
-            collider = engine.abd_body_count
-            engine.load_mesh_from_data(world, faces, dimensions=2, body_type="ABD")
-            engine.set_body_friction(collider, float(mu[i]))
-            # A collision-free fixed driver pulls a dynamic jaw through a weld. IPC
-            # sees the jaw displacement during line search and in the friction solve.
-            anchor = world.mean(axis=0)
-            driver = engine.abd_body_count
-            tetra = np.array([[0, 0, 0], [0.002, 0, 0], [0, 0.002, 0], [0, 0, 0.002]])
-            boundary = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]
-            engine.load_mesh_from_data(
-                tetra + anchor, boundary, dimensions=2, body_type="ABD", boundary_type="Fixed"
-            )
-            joint = engine.add_fixed_joint(driver, collider, anchor, [1, 0, 0], [0, 1, 0])
-            self.drives.append(JawDrive(int(body), driver, collider, joint, np.linalg.inv(link)))
-        if len(self.drives) != 2:
-            raise ValueError(f"Expected two jaw meshes and one tabletop, got {model.shape_label}")
-        # Only cloth-rigid and cloth self-contact belong to the destination solve.
-        rigid_count = engine.abd_body_count
-        for a, b in combinations(range(rigid_count), 2):
-            engine.add_collision_exclusion(a, b)
-        for jaw in self.drives:
-            engine.add_collision_exclusion(jaw.driver, rigid_count)
-            engine.add_ground_collision_skip(jaw.driver)
         rest = model.particle_q.numpy()
-        engine.load_mesh_from_data(rest, model.tri_indices.numpy(), dimensions=2)
-        engine.finalize()
+        with mesh_load_lock():
+            self.drives = []
+            for i, body in enumerate(body_ids):
+                if not flags[i] & int(newton.ShapeFlags.COLLIDE_PARTICLES):
+                    continue
+                kind = newton.GeoType(int(types[i]))
+                if body < 0 or i == table:
+                    continue
+                name = model.body_label[body].rsplit("/", 1)[-1]
+                if kind not in (newton.GeoType.MESH, newton.GeoType.CONVEX_MESH) or name not in FINGERS:
+                    raise ValueError(f"Unexpected towel proxy {name} ({kind.name})")
+                mesh = model.shape_source[i]
+                vertices = np.asarray(mesh.vertices) * scales[i]
+                faces = np.asarray(mesh.indices).reshape(-1, 3)
+                link = pose_matrix(poses[body])
+                world = apply_pose(link @ pose_matrix(shapes[i]), vertices)
+                collider = engine.abd_body_count
+                engine.load_mesh_from_data(world, faces, dimensions=2, body_type="ABD")
+                engine.set_body_friction(collider, opposing_body_mu(self.profile["cloth_pad_mu"], self.profile["cloth_cloth_mu"]))
+                # A collision-free fixed driver pulls a dynamic jaw through a weld. IPC
+                # sees the jaw displacement during line search and in the friction solve.
+                anchor = world.mean(axis=0)
+                driver = engine.abd_body_count
+                tetra = np.array([[0, 0, 0], [0.002, 0, 0], [0, 0.002, 0], [0, 0, 0.002]])
+                boundary = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]
+                engine.load_mesh_from_data(
+                    tetra + anchor, boundary, dimensions=2, body_type="ABD", boundary_type="Fixed"
+                )
+                joint = engine.add_fixed_joint(driver, collider, anchor, [1, 0, 0], [0, 1, 0])
+                self.drives.append(JawDrive(int(body), driver, collider, joint, np.linalg.inv(link)))
+            if len(self.drives) != 2:
+                raise ValueError(f"Expected two jaw meshes and one tabletop, got {model.shape_label}")
+            # Only cloth-rigid and cloth self-contact belong to the destination solve.
+            rigid_count = engine.abd_body_count
+            for a, b in combinations(range(rigid_count), 2):
+                engine.add_collision_exclusion(a, b)
+            table_id = load_table(engine, table_pose[:3, 3], scales[table], self.profile)
+            for jaw in self.drives:
+                engine.add_collision_exclusion(jaw.driver, table_id)
+                engine.add_collision_exclusion(jaw.driver, table_id + 1)
+                engine.add_ground_collision_skip(jaw.driver)
+            engine.load_mesh_from_data(rest, model.tri_indices.numpy(), dimensions=2)
+            engine.finalize()
         self.cloth = engine.get_fem_body(0)
         # The wheel rounds in-memory shell rest coordinates to about 1 micrometre.
-        if not np.allclose(self.cloth.get_vertices(), rest, atol=1e-6, rtol=0):
+        native_rest = self.cloth.get_vertices()
+        if not np.allclose(native_rest, rest, atol=1e-6, rtol=0):
             raise ValueError("StiffGIPC changed the input towel vertex order or rest pose")
+        # The raw buffer includes the ABDs and stores FEM vertices in METIS
+        # order. Match the unique rest vertices before applying the initial pose.
+        offset = self.cloth.vertex_offset
+        raw_rest = self._vertex_buffer()[offset:offset + len(rest)].numpy()
+        native_order = np.lexsort(raw_rest.T)
+        input_order = np.lexsort(native_rest.T)
+        if (len(np.unique(native_rest, axis=0)) != len(rest)
+                or not np.array_equal(raw_rest[native_order], native_rest[input_order])):
+            raise ValueError("Cannot map native device vertices to the prepared towel topology")
+        indices = np.empty(len(rest), dtype=np.int32)
+        indices[input_order] = offset + native_order
+        self.vertex_indices = wp.array(indices, device=self.device)
         self.driver_ids = [jaw.driver for jaw in self.drives]
         self.jaw_ids = [jaw.collider for jaw in self.drives]
         self.driver_rest = engine.get_abd_body_transforms(self.driver_ids)
@@ -166,6 +205,19 @@ class StiffTowel(SolverBase, CouplingInterface):
         if not np.array_equal(self.cloth.get_vertices(), points):
             raise ValueError("StiffGIPC did not accept the Isaac Lab cloth state in input order")
         self.engine.reset_transient_contact_state()
+        self.initial_native_frames = engine.native.get_total_frames_done()
+        self.previous_iterations = engine.native.get_total_newton_iters()
+
+    def _vertex_buffer(self):
+        return wp.array(ptr=self.engine.get_vertices_device_ptr(), dtype=wp.vec3d,
+                        shape=self.engine.vertex_count, device=self.device)
+
+    @property
+    def table_margin(self):
+        margin = float(self.min_table_margin.numpy()[0])
+        if not np.isfinite(margin):
+            raise ValueError("Nonfinite StiffGIPC towel vertex")
+        return margin
 
     def reset(self, state, world_mask=None, flags=None):
         if self.engine is not None and (world_mask is None or world_mask.numpy().any()):
@@ -180,8 +232,12 @@ class StiffTowel(SolverBase, CouplingInterface):
     def step(self, state_in, state_out, control, contacts, dt):
         if self.engine is None:
             self.initialize(state_in, dt)
-        elif dt != self.dt:
+        elif dt != self.source_dt:
             raise ValueError("StiffGIPC requires a fixed physics timestep")
+        self.phase_step = (self.phase_step + 1) % self.stride
+        if self.phase_step:
+            state_out.assign(state_in)
+            return
         poses = state_in.body_q.numpy()
         targets = self.driver_rest.copy()
         goal_centres = []
@@ -190,18 +246,23 @@ class StiffTowel(SolverBase, CouplingInterface):
             # StiffGIPC's affine basis occupies rows; its translation is the COM.
             targets[i, :3, :3] = delta[:3, :3].T
             targets[i, :3, 3] = apply_pose(delta, self.driver_rest[i, :3, 3])
-            goal_centres.append(apply_pose(delta, self.jaw_rest[i, :3, 3]))
+            if self.measure_jaw_error:
+                goal_centres.append(apply_pose(delta, self.jaw_rest[i, :3, 3]))
         self.engine.teleport_abd_bodies(self.driver_ids, targets)
         self.engine.step()
-        centres = self.engine.get_abd_body_transforms(self.jaw_ids)[:, :3, 3]
-        self.max_jaw_error = max(
-            self.max_jaw_error, float(np.linalg.norm(centres - goal_centres, axis=1).max())
-        )
+        total = self.engine.native.get_total_newton_iters()
+        self.iterations.append(total - self.previous_iterations)
+        self.cap_hits += int(self.iterations[-1] >= self.newton_cap)
+        self.previous_iterations = total
+        if self.measure_jaw_error:
+            centres = self.engine.get_abd_body_transforms(self.jaw_ids)[:, :3, 3]
+            self.max_jaw_error = max(
+                self.max_jaw_error, float(np.linalg.norm(centres - goal_centres, axis=1).max())
+            )
         state_out.assign(state_in)
-        points = self.cloth.get_vertices().astype(np.float32)
-        margin = float((self.half_extents - np.abs(points[:, :2] - self.table_xy)).min())
-        self.table_margin = min(self.table_margin, margin)
-        if not np.isfinite(margin) or margin < self.parameters["absolute_dhat"]:
-            raise ValueError("Towel left the valid footprint of the tabletop contact plane")
-        state_out.particle_q.assign(points)
+        # The pinned wheel only exposes a host getter for velocities. Reading
+        # them also completes the native step before Warp consumes its buffer.
         state_out.particle_qd.assign(self.cloth.get_vertex_velocities().astype(np.float32))
+        wp.launch(_copy_shell_positions, dim=len(self.vertex_indices), device=self.device,
+                  inputs=[self._vertex_buffer(), self.vertex_indices, state_out.particle_q,
+                          self.table_xy, self.half_extents, self.min_table_margin])

@@ -134,6 +134,8 @@ class MultiRobotRosInterface(object):
                     f'/astribot_camera/{camera_name}/color_compress/compressed',
                     camera_qos,
                 )
+            self.camera_qos = camera_qos
+            self.env_camera_publishers = {}
             self.camera_control_service = self.node.create_service(
                 SetBool, '/astribot_camera_control', self.handle_camera_control,
             )
@@ -166,6 +168,20 @@ class MultiRobotRosInterface(object):
             astribot_simu_log(f'JPEG encoding failed for {camera_name}', 'ERROR')
             return
         self.publish_sdk_camera_jpeg(camera_name, jpeg.tobytes(), header)
+
+    def setup_env_camera_publishers(self, count, cameras):
+        for i in range(count):
+            for camera in cameras:
+                self.env_camera_publishers[i, camera] = self.node.create_publisher(
+                    CompressedImage, f'/astribot_camera/env_{i}/{camera}/color_compress/compressed',
+                    self.camera_qos)
+
+    def env_camera_subscribed(self, env_id, camera):
+        return self.sdk_camera_streaming and self.env_camera_publishers[env_id, camera].get_subscription_count() > 0
+
+    def publish_env_camera_jpeg(self, env_id, camera, jpeg, header):
+        if self.env_camera_subscribed(env_id, camera):
+            self.env_camera_publishers[env_id, camera].publish(CompressedImage(header=header, format='jpeg', data=jpeg))
 
     def publish_sdk_camera_jpeg(self, camera_name, jpeg, header):
         """Publish already-encoded RGB without re-encoding a model snapshot."""

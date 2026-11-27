@@ -118,6 +118,7 @@ def test_live_cloth_sampler_uses_current_particles_and_reports_missing_view():
     from src.evaluation.grasp_diagnostics import GraspDiagnostics
     poses, hulls = proximity_fixture()
     sampler = GraspDiagnostics.__new__(GraspDiagnostics)
+    sampler.env_id = 0
     sampler.cloth_geometry_error = None
     points = np.array([[0., 0, 0]])
     sampler.cloth_entries = {'tshirt': {'view': SimpleNamespace(get_positions=lambda: points)}}

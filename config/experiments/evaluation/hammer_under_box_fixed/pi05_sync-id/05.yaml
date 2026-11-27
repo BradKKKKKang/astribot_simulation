@@ -1,0 +1,39 @@
+schema_version: 4
+kind: evaluation
+name: hammer_under_box_fixed_pi05_sync_id_05
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+scene:
+  ref: ../../../../scenes/hammer_under_box_fixed.yaml
+  overrides:
+    objects:
+      cover_left:
+        placement:
+          xy: [0.29438, -0.04532]
+          quaternion_wxyz: [0.83980707, 0.0, 0.0, -0.542884965]
+      cover_right:
+        placement:
+          xy: [-0.16998, -0.07442]
+          quaternion_wxyz: [0.65568134, 0.0, 0.0, -0.755037735]
+      block:
+        placement:
+          xy: [0.07845, 0.05889]
+          quaternion_wxyz: [0.933395341, 0.0, 0.0, 0.358849742]
+      hammer:
+        placement:
+          xy: [-0.16846, -0.07592]
+          quaternion_wxyz: [0.473579626, 0.447977237, -0.547098159, -0.525092695]
+task:
+  ref: ../../../../tasks/hammer_under_box_fixed.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+runtime:
+  simulation:
+    dt: 0.01
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 6000
+    seed: 0
+output:
+  root: outputs/evaluation/hammer_under_box_fixed/pi05_sync-id/05

@@ -31,6 +31,7 @@ def main(argv=None):
     selection.add_argument('--experiment', help='alias for --config')
     parser.add_argument('--check-config', action='store_true',
                         help='validate configuration on CPU without importing ROS or Isaac')
+    parser.add_argument('--num-envs', type=int, choices=(1, 4), default=1)
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--managed-evaluation', action='store_true',
                         help='pause physics until Atlas acquires an evaluation or Replay lease')
@@ -45,6 +46,8 @@ def main(argv=None):
     parser.add_argument('--initial-pose-frame', type=int, default=None,
                         help='frame_index to import with --initial-pose-parquet (default: 0)')
     args = parser.parse_args(argv)
+    if args.num_envs > 1 and not args.managed_evaluation:
+        parser.error('--num-envs 4 requires --managed-evaluation')
     if args.initial_pose_frame is not None and args.initial_pose_parquet is None:
         parser.error('--initial-pose-frame requires --initial-pose-parquet')
     # Resolve/validate the full scene before importing ROS or starting Isaac.
@@ -91,7 +94,7 @@ def main(argv=None):
         if args.initial_pose_parquet is not None:
             raise ValueError('managed evaluation initial pose must come from the task configuration')
         from src.evaluation.managed import validate_managed_config
-        validate_managed_config(resolved, data)
+        validate_managed_config(resolved, data, num_envs=args.num_envs)
     objects = ', '.join(obj['name'] for obj in data['scene_objects']) or '(none configured)'
     cameras = ', '.join(data['camera_names']) or '(disabled)'
     print(f'Evaluation config: {config}\nScene assets: {objects}\nCameras: {cameras}', flush=True)
@@ -119,7 +122,11 @@ def main(argv=None):
         if os.getenv('ROS_VERSION') != '2':
             raise ValueError('managed evaluation requires ROS_VERSION=2')
         from src.evaluation.managed import ManagedEvaluation
-        factory.managed_controller = ManagedEvaluation(resolved)
+        if args.num_envs == 1:
+            factory.managed_controller = ManagedEvaluation(resolved, experiment_path=config)
+        else:
+            from src.evaluation.managed_wave import ManagedWave
+            factory.managed_controller = ManagedWave(resolved, args.num_envs, experiment_path=config)
     else:
         factory.evaluator = OnlineEvaluator(resolved)
     def install_stop_handlers():

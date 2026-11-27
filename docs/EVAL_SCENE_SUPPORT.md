@@ -157,7 +157,7 @@ The fixed task sets below use episodes 0–9 of the `pi05_sync-id` recordings. T
 | Task | Config for episode 0 | Source annotations |
 | --- | --- | --- |
 | Build with blocks | [00.yaml](../config/experiments/evaluation/build_with_blocks_fixed/pi05_sync-id/00.yaml) | [Six block outlines and registered views](../config/experiments/evaluation/build_with_blocks_fixed/review/annotations.json) |
-| Hit the block (`hammer_under_box_hit_cuboid`) | [00.yaml](../config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml) | [Both covers, green block and hammer reveal](../config/experiments/evaluation/hit_the_block_fixed/review/annotations.json) |
+| Hammer under box (`hammer_under_box_hit_cuboid`) | [00.yaml](../config/experiments/evaluation/hammer_under_box_fixed/pi05_sync-id/00.yaml) | [Both covers, green block and hammer reveal](../config/experiments/evaluation/hammer_under_box_fixed/review/annotations.json) |
 | Cap pen | [00.yaml](../config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/00.yaml) | [Pen and cap](../config/experiments/evaluation/cap_pen_fixed/review/annotations.json) |
 | Swap food v2 | [00.yaml](../config/experiments/evaluation/swap_food_v2_fixed/pi05_sync-id/00.yaml) | [Food centers and plate occupancy](../config/experiments/evaluation/swap_food_v2_fixed/review/annotations.json) |
 | Put block back | [00.yaml](../config/experiments/evaluation/put_block_back_fixed/pi05_sync-id/00.yaml) | [Four dishes and the cylinder's starting dish](../config/experiments/evaluation/put_block_back_fixed/review/annotations.json) |
@@ -173,7 +173,7 @@ Penholder and item classification use recorded initial pose 1. Press button uses
 
 Object XY was fitted by projecting the grounded asset geometry through the simulator head camera onto the decoded 1280 × 720 frames. The pen uses its cap and rear endpoints, the buttons use the colored cap centers, and the holder and classification objects use their silhouette centers. Bread, drumstick and pig heading also use the silhouette axis. Where a gripper covers the target, the annotations give the later frame time and the homography mapping it back to the reset image. Annotation boxes and pen endpoints are in reset-frame pixels. Image-axis angles are in degrees from the rightward pixel axis toward the downward pixel axis. Shape differences, occlusion and parallax limit the accuracy of these estimates.
 
-Cap pen and hit the block use `real_eval_init_pose.hdf5` (pose 1). Swap food v2 and put block back inherit `real_eval_init_pose_2.hdf5` (pose 2) from the [shared selector](../config/tasks/fixed_eval_initial_pose.yaml). Each selection applies to all ten episodes of its task.
+Cap pen and hammer under box use `real_eval_init_pose.hdf5` (pose 1). Swap food v2 and put block back inherit `real_eval_init_pose_2.hdf5` (pose 2) from the [shared selector](../config/tasks/fixed_eval_initial_pose.yaml). Each selection applies to all ten episodes of its task.
 
 The wooden seal task selects pose 2 explicitly for its single scene and all ten fixed layouts. [Wooden seal task](../config/tasks/wooden_seal_fixed.yaml)
 
@@ -182,13 +182,13 @@ To change a task's initial pose, set the top-level `ref` in `config/tasks/<task>
 Check a synchronized hammer placement and start it from the project environment.
 
 ```bash
-python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml --managed-evaluation --check-config
-python astribot_simulation_integrate.py --config config/experiments/evaluation/hit_the_block_fixed/pi05_sync-id/00.yaml
+python astribot_simulation_integrate.py --config config/experiments/evaluation/hammer_under_box_fixed/pi05_sync-id/00.yaml --managed-evaluation --check-config
+python astribot_simulation_integrate.py --config config/experiments/evaluation/hammer_under_box_fixed/pi05_sync-id/00.yaml
 ```
 
 The synchronized layouts use the [evaluation bench](#evaluation-bench). The table fit used camera intrinsics, lens distortion, table edges and gripper landmarks. The selected initial joints determine the head and wrist views at reset. Object placements use meters in `table.tabletop`, with +X to the robot's left and +Y toward the robot.
 
-Hit the block starts with two independently placed white covers and a green block. The operator briefly lifts both covers at the start of each recording. The hammer is under the image-left cover in episodes 0–4 and under the image-right cover in episodes 5–9. Each annotation includes the reveal frame, its registration to the reset image, the handle tip and the center of the hammer head. The cover is an open-bottom derivative of the published white box. The relative hammer and cover placement includes a clearance adjustment of up to 13 mm to fit within the modeled walls. The hammer rests on its head and handle.
+Hammer under box starts with two independently placed white covers and a green block. The operator briefly lifts both covers at the start of each recording. The hammer is under the image-left cover in episodes 0–4 and under the image-right cover in episodes 5–9. Each annotation includes the reveal frame, its registration to the reset image, the handle tip and the center of the hammer head. The cover is an open-bottom derivative of the published white box. The relative hammer and cover placement includes a clearance adjustment of up to 13 mm. The shared scene scales the hammer USD uniformly to 0.160 (16 cm long), giving a minimum hammer-to-cover mesh clearance of about 1.69 mm across the ten reset poses. The hammer rests on its head and handle.
 
 For cap pen, the local −X axis points toward the writing tip. Episode 0 uses a later registered head frame. Episodes 4 and 7 use the visible shaft and estimated 12.7 cm pen length to infer the occluded rear plug. For swap food, both food centers are independent, including offsets from the plate center. Food yaw uses the model default. For put block back, each dish has its own location and heading and the cylinder starts upright in its recorded blue dish.
 

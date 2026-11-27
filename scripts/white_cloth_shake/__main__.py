@@ -44,6 +44,8 @@ def demo(args):
     def simulate(backend, mode):
         command = [sys.executable, "-m", "scripts.white_cloth_shake", "run", backend, mode,
                    "--device", args.device, "--out", str(out)]
+        if backend == "vbd":
+            command += ["--vbd-contact", args.vbd_contact]
         if mode == "shake":
             command.append("--video")
         log = logs / f"{backend}-{mode}.log"
@@ -73,17 +75,31 @@ def main():
     planner = sub.add_parser("plan", help="create one joint trajectory from the reference cloth pose")
     run = sub.add_parser("run", help="run one native physics test")
     report = sub.add_parser("compare", help="validate results and pair recorded videos")
+    for name in ("export-render-robot", "compare-blender"):
+        command = sub.add_parser(name)
+        command.add_argument("--out", type=Path, required=True)
+        if name == "compare-blender":
+            command.add_argument("--stiffgipc", action="store_true", help="pair StiffGIPC with Newton VBD")
     for cmd in (experiment, prep):
         cmd.add_argument("--source", type=Path)
-    run.add_argument("backend", choices=(*BACKENDS, "stiffgipc"))
+    run.add_argument("backend", choices=(*BACKENDS, "agipc", "stiffgipc"))
     run.add_argument("mode", choices=["settle", "empty", "trial", "shake"])
     for cmd in (run, experiment):
         cmd.add_argument("--device", default="cuda:0")
+        cmd.add_argument("--vbd-contact", choices=("full", "pads"), default="full",
+                         help="navy towel VBD contacts: original full surface, or full surface only on the pads")
     run.add_argument("--video", action="store_true")
+    run.add_argument("--metrics-interval", type=int, default=1, metavar="STEPS",
+                     help="sample metrics every N control steps and at phase boundaries (default: every step)")
+    run.add_argument("--capture", action="store_true", help="save measured cloth vertices and robot link poses for Blender")
     for cmd in (experiment, prep, planner, run, report):
         cmd.add_argument("--out", type=Path)
         cmd.add_argument("--asset", choices=("white_cloth", "navy_towel"), default="white_cloth")
     args = parser.parse_args()
+    if args.command in ("export-render-robot", "compare-blender"):
+        from .blender_compare import compose, export_robot
+        print(compose(args.out, stiffgipc=args.stiffgipc) if args.command == "compare-blender" else export_robot(args.out))
+        return
     if args.command == "generate-towel":
         from .towel import generate_glb
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -96,6 +112,10 @@ def main():
     elif args.command == "plan":
         plan(args.out)
     elif args.command == "run":
+        if args.metrics_interval < 1:
+            parser.error("--metrics-interval must be positive")
+        if args.capture and args.mode != "shake":
+            parser.error("--capture requires a shake run with cloth and robot")
         from .simulate import simulate
         simulate(args)
     else:

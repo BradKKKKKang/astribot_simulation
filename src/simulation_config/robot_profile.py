@@ -287,16 +287,22 @@ def build_simulation_config(profile):
     config = yaml.load(path.read_text(), Loader=StrictLoader)
     if not isinstance(config, dict):
         raise ValueError('simulation configuration must be an object')
-    def merge(base, overrides):
+    def merge(base, overrides, parent_key=None):
         for key, value in overrides.items():
-            if key not in base:
+            allow_optional_grav = (
+                key == 'gravity_compensation_scale'
+                and isinstance(parent_key, str)
+                and parent_key.endswith('_control')
+                and parent_key.startswith(('torso_joint_', 'head_joint_', 'arm_left_joint_', 'arm_right_joint_'))
+            )
+            if key not in base and not allow_optional_grav:
                 raise ValueError(f'unknown simulation override field: {key}')
             if key == 'joint_command_filters':
                 from src.simulation_config.joint_filter import JointTargetFilter
                 JointTargetFilter(value, {name for names in config['joint_names_list'] for name in names})
                 base[key] = copy.deepcopy(value)
-            elif isinstance(value, dict) and isinstance(base[key], dict):
-                merge(base[key], value)
+            elif isinstance(value, dict) and isinstance(base.get(key), dict):
+                merge(base[key], value, parent_key=key)
             else:
                 base[key] = copy.deepcopy(value)
     overrides = data.get('simulation_overrides', {})

@@ -2,6 +2,14 @@
 
 本日志供agent记录工作内容。最新改动放在文档最前面。
 
+## 2026-11-25 — Rename `hit_the_block_fixed` configs to `hammer_under_box_fixed`
+
+Renamed the covered-hammer fixed-layout configuration set from `hit_the_block_fixed` to `hammer_under_box_fixed` to align with Atlas (`configs/simulation/hammer_under_box_fixed_batch*.yaml`).
+
+- Renamed `config/scenes/hit_the_block_fixed.yaml`, `config/tasks/hit_the_block_fixed.yaml`, and `config/experiments/evaluation/hit_the_block_fixed/` (10 episode YAMLs `00.yaml`–`09.yaml`, `batch.json`, and `review/annotations.json`) to `hammer_under_box_fixed*`, updating scene/batch/episode `name`, `scene.ref`, `task.ref`, and `output.root` while keeping `task.overrides.name` (`hammer_under_box_hit_cuboid`), poses, and hammer scale (`0.160`) unchanged.
+- Updated `tests/unit/test_fixed_layout_batch.py`, `tests/unit/test_real_eval_fixed_layouts.py`, and `docs/EVAL_SCENE_SUPPORT.md`; left historical `docs/DEVELOPMENT_LOG.md` entries and existing `outputs/evaluation/hit_the_block_fixed/` untouched.
+- Verification in `astribot-dev` (`.venv/bin/python`, CPython 3.12): `--check-config --managed-evaluation` passed for `batch.json` (1-env and `--num-envs 4`) and all 10 episode YAMLs; `pytest` passed for `test_fixed_layout_batch.py -k hammer_under_box` (1/1) and `test_real_eval_fixed_layouts.py -k hammer_under_box` (1/1). Full `test_fixed_layout_batch.py` retains the 2 pre-existing `wooden_seal_fixed`/`cap_pen_fixed` budget mismatches from existing staged WIP changes; no GPU simulation, ROS control, or git commit was executed to avoid touching the existing staged index.
+
 ## 2026-11-24 — Refresh three fixed Real Eval layouts
 
 Penholder, item classification and press button now each have ten YAML members in recording order and a sibling-style batch manifest under `pi05_sync-id/`. All 30 reset head frames matched the recorded RGB24 digests. The shared table, fixed S1 base and recorded initial poses are referenced from YAML. Penholder retains the lift and insertion predicates. Press button retains its episode 07 head correction.
@@ -1546,6 +1554,47 @@ Each of the ten pi05_sync-id layouts for cap_pen, hit_the_block, put_block_back
 and swap_food_v2 now allows 3,000 managed steps per episode at 0.01 s per step.
 The shipped-batch configuration test passed for all seven task groups.
 
+## 2026-11-23 — Newton AGIPC cloth and Blender comparison
+
+The `newton_agipc` preset uses Newton triangular shell assets and the existing
+MJWarp articulation. The project implements an independent GPU version of the
+paper's in-solve algebraic coarsening. Warp builds swept fine-mesh contact
+candidates and bounds trial steps. CuPy assembles the FP64 sparse system. The
+restriction uses a connectivity ordering, warp-local bit masks, a Green strain
+increment test and affine basis enrichment. The implementation uses reverse
+Cuthill–McKee ordering and removes rank-deficient affine columns for planar
+aggregates. Material forces use Green-strain membrane and dihedral hinge
+potentials. The CUDA solver uses block Jacobi PCG, displacement prolongation
+and fine-space correction. This implementation uses regularized lagged
+friction and a distance-based barrier. The scene benchmarks use each engine's
+own contact and shell model.
+
+The navy towel recorder stores per-frame solver vertices, measured link poses,
+triangle indices and the trajectory hash. Blender Cycles reconstructs the
+robot from link-local visual meshes, renders from one camera, and records hashes
+of the motion, robot geometry and video. The comparison checks the trace phases,
+frame count and original lift, retention, clearance and release criteria.
+
+On the dry navy towel, the three runs used the same 6,771 vertices, 13,200
+triangles and 1,191 joint commands. Each solver passed trial pickup, retained
+the towel throughout the 200-step shake, kept the whole towel at least 10 mm
+above the table throughout the shake, and released it after lowering.
+
+| Backend | Minimum whole-towel clearance during shaking | Maximum grasp-patch slip during shaking |
+| --- | ---: | ---: |
+| Newton AGIPC | 94.35 mm | 0.14 mm |
+| Newton VBD | 23.96 mm | 22.81 mm |
+| PhysX XPBD | 84.36 mm | 0.88 mm |
+
+AGIPC used 12 to 20,310 coarse DoFs for 20,313 fine DoFs. Of 4,764 physics
+substeps, 237 reached the configured Newton iteration limit before satisfying
+the stopping tolerance. The maximum edge extension relative to rest was 223.3%
+at 8.72 s as the fingers opened. This peak was localized: one control step
+earlier, 32 of 19,970 edges exceeded 100% extension. These results characterize
+the demo's grasp behavior; validating quantitative textile strain or a paper
+speedup requires separate measurements. The standard managed S1 environment
+also completed a five-step dry towel drop and seeded reset with this preset.
+
 ## 2026-11-23 — StiffGIPC towel contact in Isaac Lab 3
 
 The navy towel demo runs the official StiffGIPC 0.8.5.5 CPython 3.12 wheel as
@@ -1589,6 +1638,26 @@ existing release test. These measurements describe this material configuration
 and trajectory. The native timing counter accumulated about 50.6 minutes for
 11.91 simulated seconds on an RTX 4090, including an overlapping short trial
 on the same GPU. The archived VBD run has no comparable isolated timing.
+
+### 2026-11-24 — Dry navy towel robustness study
+
+The StiffGIPC dry asset profile now drives the 10 ms shell step, 1 mm absolute
+barrier, membrane and bending moduli, strain parameter and three effective
+contact-pair coefficients. MJWarp still supplies measured 400 Hz robot motion.
+A finite fixed mesh represents the tabletop and allows real overhang. GPU
+tests exercise state handoff, a rotating jaw and a patch falling beyond the
+table. The paired replay harness covers friction, material strain, grasp
+offsets, mass, PCG tolerance, higher shake frequency, tabletop drag and fold.
+The artifact-backed regression counts failed draws and Newton caps.
+See the [replay protocol](STIFFGIPC_TOWEL.md).
+
+## 2026-11-24 — Four-slot managed rigid evaluation
+
+The managed Isaac entry point accepts one or four environments. A four-slot reset binds each native clone to its own episode, seed, scene-local poses, evaluator and trace. The v2 service validates the complete active command set before stepping physics. Per-episode videos sample the completed 100 Hz physics clock at 30 FPS and include the terminal frame. Camera snapshots and videos reuse rendered frames at coincident boundaries. The three existing camera topics also serve env 0, and twelve identified ROS streams serve the four-slot Console.
+
+The ten original penholder layouts ran in three waves on an RTX 4090 with the Atlas dual-WebSocket hold policy, reaching their 2000-step budgets. All ten reports agreed with Atlas and all ten videos had 601 frames at 30 FPS. With a matched 214-step budget, four serial episodes and one four-slot wave had matching seeds, resolved physical inputs, evidence status and terminal steps. Across all 215 sampled states, maximum scene-local translation error was 1.37 mm, maximum orientation error 0.032 rad, and maximum non-gripper joint error 1.44e-6 rad. These are observations for this scene and GPU. At ordinary non-sampling steps the render count was zero. Simultaneous video or snapshot reads shared one render per physical boundary. Twelve-JPEG p95 round trips exceeded the 50 ms PoC target. See the Atlas development log for the evidence location and timing breakdown.
+
+The affected Python test modules passed 195 tests with three USD-dependent skips in the host environment. The Isaac Python environment passed 194 with four skips for external GLB fixtures or PhysxSchema. A broader run passed 216 tests, skipped three and failed five. Four failures require previously removed put-block-back or swap-food layout files. The rotated-pen fixture also fails on the unmodified HEAD predicate and test. The current task definition and scoring thresholds were preserved.
 
 ## 2026-11-24 — Wooden seal return scene
 
@@ -1640,6 +1709,27 @@ real and rendered median RGB values in interior sample regions fell from
 The wooden seal task now references the pose 2 preset directly. The single
 experiment and all ten fixed batch members resolve torso, arm, head and
 gripper targets equal to frame 0 of `real_eval_init_pose_2.hdf5`.
+
+## 2026-11-24 — Covered hammer clearance
+
+Reduced the hit-the-block hammer's uniform USD scale from 0.174 to 0.160.
+At the recorded placements, the original hammer mesh touched the cover in
+all ten layouts. The closest triangle-to-triangle distances at reset now range
+from 1.69 to 3.42 mm. The regression checks the hammer's extent in the
+selected cover's frame and its clearance above the tabletop.
+
+All ten Isaac Lab PhysX resets produced the expected poses and three camera
+views. After 35 hold steps, lifting both covers left the hammer on the table
+in every layout.
+
+The completed 18-by-10 campaign contains 214,380 native steps. All 120 friction
+sweep replays passed the 1.5 Hz task and both appearance limits. The asset
+baseline passed the combined convergence gate 8/10. Its two capped steps
+occurred during release of the 192 g towel. The lower-pad-friction 0.3/0.3/0.3
+group passed that gate 10/10. With the asset contact pairs, strain rate 30 passed
+both stretch targets in one of ten replays. Higher-frequency shaking, drag and
+fold passed their combined task and quality checks 0/10, 10/10 and 0/10.
+The measured asset regression therefore remains red.
 
 ## 2026-11-25 — Build with blocks fixed batch
 

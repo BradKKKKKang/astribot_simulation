@@ -105,13 +105,19 @@ def validate_asset(asset):
                                    physics[key] < 0 or key == 'mass' and physics[key] == 0):
                 raise ValueError(f'invalid rigid material field: {key}')
     if 'deformable' in asset:
-        from .deformable_geometry import validate_material
+        from .deformable_geometry import validate_material, validate_stiffgipc_profile
         cfg = asset['deformable']
-        _fields(cfg, {'kind','variants','default_variant'}, 'deformable')
+        _fields(cfg, {'kind','variants','default_variant','stiffgipc'}, 'deformable')
         if cfg.get('kind') not in ('cable','surface','volume') or not cfg.get('variants'):
             raise ValueError('deformable requires a kind and material variants')
         for values in cfg['variants'].values():
             validate_material(cfg['kind'], values)
+        if 'stiffgipc' in cfg:
+            profiles = cfg['stiffgipc']
+            if cfg['kind'] != 'surface' or not isinstance(profiles, dict) or not profiles or profiles.keys() - cfg['variants'].keys():
+                raise ValueError('StiffGIPC profiles require named surface material variants')
+            for profile in profiles.values():
+                validate_stiffgipc_profile(profile)
     surfaces = asset.get('surfaces', {})
     if not isinstance(surfaces, dict):
         raise ValueError('asset.surfaces must be an object')

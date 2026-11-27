@@ -182,3 +182,88 @@ def test_remaining_angular_drives_are_independent_and_keep_original_defaults(mon
     matches = [key for key, pattern in cls._CONTROL_PATTERNS.items()
                if re.fullmatch(pattern, 'astribot_' + name)]
     assert matches == [name + '_control']
+
+
+def test_optional_head_and_arm_gravity_compensation_applies_only_when_configured(monkeypatch):
+    cls = load_env_class(monkeypatch)
+    assert cls._validate_joint_control('head_joint_2_control', {'gravity_compensation_scale': 4.25}) == {
+        'stiffness': 800., 'damping': 40., 'effort_limit': 400., 'gravity_compensation_scale': 4.25}
+    assert cls._validate_joint_control('arm_left_joint_1_control', {'gravity_compensation_scale': 3.2}) == {
+        'stiffness': 800., 'damping': 40., 'effort_limit': 400., 'gravity_compensation_scale': 3.2}
+    with pytest.raises(ValueError):
+        cls._validate_joint_control('head_joint_2_control', {'gravity_compensation_scale': -0.5})
+    env = object.__new__(cls)
+    env.device = 'cpu'
+    env.gravity_compensation = True
+    env.controller_mode = []
+    env.joint_name_to_index = {
+        'astribot_torso_joint_1': 0,
+        'astribot_head_joint_2': 1,
+        'astribot_arm_left_joint_1': 2,
+    }
+    env.torso_joint_1_control = {'gravity_compensation_scale': 1.5}
+    env.head_joint_2_control = {'gravity_compensation_scale': 4.0}
+    env.arm_left_joint_1_control = {'gravity_compensation_scale': 2.5}
+    forces = torch.tensor([[-10., -1.5, -4.0]])
+    writes = []
+    env.robot = SimpleNamespace(
+        num_joints=3, is_fixed_base=True,
+        data=SimpleNamespace(gravity_compensation_forces=SimpleNamespace(torch=forces)),
+        set_joint_position_target=lambda value: None,
+        set_joint_effort_target=lambda value, joint_ids: writes.append((value.item(), joint_ids)),
+    )
+    env._apply_control()
+    assert [ids for _, ids in writes] == [[0], [1], [2]]
+    assert [v for v, _ in writes] == pytest.approx([-15.0, -6.0, -10.0])
+
+
+def test_gripper_parallel_linkage_validation_split_drives_and_signed_limits(monkeypatch):
+    import math
+    cls = load_env_class(monkeypatch)
+    for bad in (
+        {'parallel_linkage': {'enabled': 'yes'}},
+        {'parallel_linkage': {'enabled': True, 'unknown_key': 1.0}},
+        {'parallel_linkage': {'enabled': True, 'distal_effort_limit': 0.0}},
+        {'parallel_linkage': {'enabled': True, 'min_angle_deg': 60.0, 'max_angle_deg': 10.0}},
+    ):
+        with pytest.raises(ValueError):
+            cls._validate_joint_control('gripper_left_control', bad)
+
+    env = object.__new__(cls)
+    env.device = 'cpu'
+    env.num_envs = 2
+    names = [f'astribot_gripper_{side}_joint_{suffix}'
+             for side in ('left', 'right') for suffix in cls._GRIPPER_JOINT_DIRECTIONS]
+    env.joint_name_to_index = {name: i for i, name in enumerate(names)}
+    writes = []
+    env.robot = SimpleNamespace()
+    for method in ('write_joint_stiffness_to_sim', 'write_joint_damping_to_sim',
+                   'write_joint_effort_limit_to_sim', 'write_joint_velocity_limit_to_sim',
+                   'write_joint_position_limit_to_sim', 'set_joint_effort_target'):
+        setattr(env.robot, method, lambda value, joint_ids, method=method:
+                writes.append((method, value.clone(), list(joint_ids))))
+
+    env.configure_joint_control('gripper_left_control', {
+        'stiffness': 150.0, 'damping': 5.0, 'effort_limit': 6.0, 'velocity_limit_sim': 14.0,
+        'parallel_linkage': {
+            'enabled': True,
+            'distal_stiffness': 2500.0, 'distal_damping': 35.0, 'distal_effort_limit': 100.0, 'distal_velocity_limit_sim': 20.0,
+            'secondary_stiffness': 1500.0, 'secondary_damping': 20.0, 'secondary_effort_limit': 60.0, 'secondary_velocity_limit_sim': 20.0,
+            'min_angle_deg': -0.5, 'max_angle_deg': 60.5,
+        },
+    })
+    # Only left gripper indices (0..5) should be touched, across num_envs=2
+    assert all(all(0 <= j < 6 for j in ids) for _, _, ids in writes)
+    kp_writes = [(val, ids) for m, val, ids in writes if m == 'write_joint_stiffness_to_sim']
+    assert len(kp_writes) == 3
+    assert kp_writes[0][0].shape == (2, 2) and kp_writes[0][0][0, 0].item() == pytest.approx(150.0)
+    assert kp_writes[1][0].shape == (2, 2) and kp_writes[1][0][0, 0].item() == pytest.approx(2500.0)
+    assert kp_writes[2][0].shape == (2, 2) and kp_writes[2][0][0, 0].item() == pytest.approx(1500.0)
+    lim_writes = [(val, ids) for m, val, ids in writes if m == 'write_joint_position_limit_to_sim']
+    assert len(lim_writes) == 1
+    lim_val, lim_ids = lim_writes[0]
+    assert lim_val.shape == (2, 6, 2)
+    l1_pos = lim_ids.index(env.joint_name_to_index['astribot_gripper_left_joint_L1'])
+    l11_pos = lim_ids.index(env.joint_name_to_index['astribot_gripper_left_joint_L11'])
+    assert lim_val[0, l1_pos].tolist() == pytest.approx([math.radians(-60.5), math.radians(0.5)])
+    assert lim_val[0, l11_pos].tolist() == pytest.approx([math.radians(-0.5), math.radians(60.5)])

@@ -45,155 +45,185 @@
         ['astribot_gripper_right_joint_L1'],
     ]
     gravity_compensation: True
-    # Shared v4 candidate PD/filter parameters, now used at 100 Hz.
-    # The original calibration and alignment results used 250 Hz.
+    # 25-DOF 100 Hz real-robot alignment calibration (tuned_v2, 2026-11-25).
     torso_joint_1_control:
-        stiffness: 3200.0
-        damping: 320.0
+        stiffness: 2400.0
+        damping: 240.0
         effort_limit: 400.0
-        gravity_compensation_scale: 1.1
+        gravity_compensation_scale: 1.48
     torso_joint_2_control:
         stiffness: 3200.0
-        damping: 320.0
+        damping: 280.0
         effort_limit: 400.0
         gravity_compensation_scale: 1.0
     torso_joint_3_control:
-        stiffness: 6400.0
-        damping: 240.0
+        stiffness: 2400.0
+        damping: 200.0
         effort_limit: 400.0
-        gravity_compensation_scale: 1.0
-    # Radians/s for all six signed joints of each gripper. The legacy
-    # velocity_limit field is ignored by Isaac Lab 2.1 implicit actuators.
+        gravity_compensation_scale: 2.02
+    # Proximal jaw drives (L1/R1) govern gripping force; parallel_linkage keeps
+    # distal fingertips (L11/R11) parallel to the wrist via 1-step velocity-predictive
+    # closed-loop tracking (-q_pred[L1/R1]) with tight physical stroke limits.
     gripper_left_control:
-        stiffness: 800.0
-        damping: 8.0
-        effort_limit: 400.0
-        velocity_limit_sim: 16.0
+        stiffness: 150.0
+        damping: 5.0
+        effort_limit: 6.0
+        velocity_limit_sim: 14.0
+        parallel_linkage:
+            enabled: true
+            distal_stiffness: 2500.0
+            distal_damping: 35.0
+            distal_effort_limit: 100.0
+            distal_velocity_limit_sim: 20.0
+            secondary_stiffness: 1500.0
+            secondary_damping: 20.0
+            secondary_effort_limit: 60.0
+            secondary_velocity_limit_sim: 20.0
+            min_angle_deg: -0.5
+            max_angle_deg: 60.5
     gripper_right_control:
-        stiffness: 1600.0
-        damping: 12.0
-        effort_limit: 400.0
-        velocity_limit_sim: 16.0
-    # Independent torso yaw and head drives from the v4 candidate.
+        stiffness: 150.0
+        damping: 5.0
+        effort_limit: 6.0
+        velocity_limit_sim: 14.0
+        parallel_linkage:
+            enabled: true
+            distal_stiffness: 2500.0
+            distal_damping: 35.0
+            distal_effort_limit: 100.0
+            distal_velocity_limit_sim: 20.0
+            secondary_stiffness: 1500.0
+            secondary_damping: 20.0
+            secondary_effort_limit: 60.0
+            secondary_velocity_limit_sim: 20.0
+            min_angle_deg: -0.5
+            max_angle_deg: 60.5
+    # Independent torso yaw and head drives.
     torso_joint_4_control:
-        stiffness: 800.0
-        damping: 80.0
+        stiffness: 1200.0
+        damping: 55.0
         effort_limit: 400.0
         gravity_compensation_scale: 0.0
     head_joint_1_control:
-        stiffness: 1599.9999825230202
-        damping: 20.000000188340053
+        stiffness: 1600.0
+        damping: 24.0
         effort_limit: 400.0
     head_joint_2_control:
-        stiffness: 800.0
-        damping: 40.0
+        stiffness: 200.0
+        damping: 12.0
         effort_limit: 400.0
-    # Independent arm drives from the v4 candidate.
+        gravity_compensation_scale: 4.25
+    # Independent arm drives with opt-in gravity compensation on sag-sensitive joints.
     arm_left_joint_1_control:
         stiffness: 3200.0
-        damping: 40.0
+        damping: 45.0
         effort_limit: 400.0
+        gravity_compensation_scale: 3.2
     arm_left_joint_2_control:
-        stiffness: 3199.9999999999877
-        damping: 40.00000000001432
+        stiffness: 3200.0
+        damping: 45.0
         effort_limit: 400.0
+        gravity_compensation_scale: 1.0
     arm_left_joint_3_control:
-        stiffness: 3199.9999999977726
-        damping: 60.122610836390855
+        stiffness: 4800.0
+        damping: 60.0
         effort_limit: 400.0
     arm_left_joint_4_control:
-        stiffness: 3200.0
-        damping: 40.0
+        stiffness: 4800.0
+        damping: 60.0
         effort_limit: 400.0
+        gravity_compensation_scale: 1.0
     arm_left_joint_5_control:
-        stiffness: 946.430879888035
-        damping: 14.789978091953907
+        stiffness: 2400.0
+        damping: 30.0
         effort_limit: 400.0
     arm_left_joint_6_control:
-        stiffness: 3199.999999992905
-        damping: 40.00000000033404
+        stiffness: 3600.0
+        damping: 45.0
         effort_limit: 400.0
     arm_left_joint_7_control:
-        stiffness: 1599.9999999999739
-        damping: 20.000000000000703
+        stiffness: 2800.0
+        damping: 32.0
         effort_limit: 400.0
     arm_right_joint_1_control:
-        stiffness: 1600.0
-        damping: 40.0
+        stiffness: 1500.0
+        damping: 34.0
         effort_limit: 400.0
     arm_right_joint_2_control:
         stiffness: 3200.0
-        damping: 80.0
+        damping: 55.0
         effort_limit: 400.0
+        gravity_compensation_scale: 1.0
     arm_right_joint_3_control:
-        stiffness: 1683.44286382163
-        damping: 30.0
+        stiffness: 2800.0
+        damping: 38.0
         effort_limit: 400.0
     arm_right_joint_4_control:
-        stiffness: 3200.0
-        damping: 40.0
+        stiffness: 4800.0
+        damping: 60.0
         effort_limit: 400.0
+        gravity_compensation_scale: 1.0
     arm_right_joint_5_control:
         stiffness: 2400.0
         damping: 30.0
         effort_limit: 400.0
     arm_right_joint_6_control:
-        stiffness: 3199.999999920744
-        damping: 40.00000002304123
+        stiffness: 3600.0
+        damping: 45.0
         effort_limit: 400.0
     arm_right_joint_7_control:
-        stiffness: 3199.9999999999873
-        damping: 40.00000000000291
+        stiffness: 3200.0
+        damping: 40.0
         effort_limit: 400.0
-    # v4 time constants remain in seconds; zero lookahead replaces legacy prediction.
+    # 100 Hz first-order command filter time constants (seconds); zero lookahead.
     joint_command_filters:
         astribot_torso_joint_1:
-          time_constant_s: 0.02
+          time_constant_s: 0.08
           velocity_lookahead_s: 0.0
         astribot_torso_joint_2:
-          time_constant_s: 0.0
+          time_constant_s: 0.025
           velocity_lookahead_s: 0.0
         astribot_torso_joint_3:
-          time_constant_s: 0.12
+          time_constant_s: 0.085
           velocity_lookahead_s: 0.0
         astribot_torso_joint_4:
-          time_constant_s: 0.35
+          time_constant_s: 0.25
           velocity_lookahead_s: 0.0
         astribot_head_joint_1:
-          time_constant_s: 0.3013632836103002
+          time_constant_s: 0.22
           velocity_lookahead_s: 0.0
         astribot_head_joint_2:
-          time_constant_s: 0.5
+          time_constant_s: 0.22
           velocity_lookahead_s: 0.0
         astribot_arm_left_joint_1:
-          time_constant_s: 0.004
+          time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_arm_left_joint_2:
-          time_constant_s: 1.0230881091134841e-14
+          time_constant_s: 0.004
           velocity_lookahead_s: 0.0
         astribot_arm_left_joint_3:
-          time_constant_s: 1.6530694998614925e-19
+          time_constant_s: 0.004
           velocity_lookahead_s: 0.0
         astribot_arm_left_joint_4:
-          time_constant_s: 1.3982434592544664e-18
+          time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_arm_left_joint_5:
-          time_constant_s: 9.23336675319657e-10
+          time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_arm_left_joint_6:
-          time_constant_s: 5.497689634461318e-14
+          time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_arm_left_joint_7:
-          time_constant_s: 8.108060106388174e-16
+          time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_gripper_left_joint_L1:
-          time_constant_s: 0.008
+          time_constant_s: 0.004
           velocity_lookahead_s: 0.0
         astribot_arm_right_joint_1:
           time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_arm_right_joint_2:
-          time_constant_s: 0.0
+          time_constant_s: 0.004
           velocity_lookahead_s: 0.0
         astribot_arm_right_joint_3:
           time_constant_s: 0.0
@@ -202,16 +232,16 @@
           time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_arm_right_joint_5:
-          time_constant_s: 0.002
+          time_constant_s: 0.008
           velocity_lookahead_s: 0.0
         astribot_arm_right_joint_6:
-          time_constant_s: 8.176720104521772e-13
+          time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_arm_right_joint_7:
-          time_constant_s: 2.1008002769347643e-15
+          time_constant_s: 0.0
           velocity_lookahead_s: 0.0
         astribot_gripper_right_joint_L1:
-          time_constant_s: 0.0
+          time_constant_s: 0.008
           velocity_lookahead_s: 0.0
     # Show the Isaac Sim window while also publishing the configured cameras.
     # Use "rgb_array" for headless capture.

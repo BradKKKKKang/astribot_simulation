@@ -10,3 +10,4 @@ from isaaclab_newton.physics.newton_manager_cfg import NewtonSolverCfg
 class StiffGIPCTowelCfg(NewtonSolverCfg):
     class_type: str = "scripts.white_cloth_shake.stiffgipc:StiffGIPCTowelManager"
     material: dict = MISSING
+    profile: dict | None = None

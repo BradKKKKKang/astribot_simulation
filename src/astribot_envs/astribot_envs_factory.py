@@ -164,8 +164,9 @@ class AstribotEnvsFactory:
         if ros_version != '2' or not hasattr(env, 'simulation_app'):
             raise ValueError('managed evaluation requires ROS2 and IsaacLab')
         controller = self.managed_controller
-        env.set_managed_lease(False)
-        env.reset()
+        env.set_managed_lease(controller.num_envs > 1)
+        if controller.num_envs == 1:
+            env.reset()
         env.multi_robot_ros_interface.setup_evaluation_control(controller)
         self.running()  # Start the ROS executor independently of physics.
         next_feedback = 0.0

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from src.simulation_config.asset_catalog import PRESETS, catalog, select_asset
+from src.simulation_config.asset_catalog import ASSET_PRESETS, catalog, select_asset
 from src.simulation_config.robot_profile import ROOT
 
 
@@ -47,7 +47,7 @@ def prepare(out):
     assert original.samefile(geometry) and sha256(geometry.read_bytes()).hexdigest() == before
     snapshot, assets = catalog(out/'usd')
     assert set(assets['block']['physics']) == {'default', 'soft'}
-    assert set(assets['block']['physics']['soft']) == set(PRESETS)
+    assert set(assets['block']['physics']['soft']) == set(ASSET_PRESETS)
     material['density_kg_m3'] = -1
     config.write_text(json.dumps(delta))
     try:
@@ -135,7 +135,7 @@ def main():
     from isaaclab_physx.physics import PhysxCfg
     from src.simulation_config.physics_preset import physics_config
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('mode',choices=['prepare', 's1_cable', *PRESETS])
+    p.add_argument('mode',choices=['prepare', 's1_cable', *ASSET_PRESETS])
     p.add_argument('directory',type=Path)
     args = p.parse_args()
     out = args.directory.resolve()

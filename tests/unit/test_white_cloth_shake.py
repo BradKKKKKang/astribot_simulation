@@ -1,10 +1,12 @@
 """CPU checks for the temporary S1 surface-cloth experiment."""
 import itertools
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
 
-from scripts.white_cloth_shake.measure import Recorder
+from scripts.white_cloth_shake.measure import Recorder, metric_sample_steps
 from scripts.white_cloth_shake.prepare import DT, surface_topology
 from scripts.white_cloth_shake.trajectory import phases
 
@@ -51,6 +53,53 @@ class WhiteClothShakeTest(unittest.TestCase):
 
 
 class NavyTowelTest(unittest.TestCase):
+    def test_vbd_table_keeps_point_contacts_and_only_pads_get_edge_face_pairs(self):
+        import pytest
+        newton = pytest.importorskip("newton")
+        pytest.importorskip("isaaclab_newton")
+        import warp as wp
+        from scripts.white_cloth_shake.prepare import FINGERS
+        from scripts.white_cloth_shake.simulate import physics_config
+        from scripts.white_cloth_shake.towel_vbd import collision_pipeline
+
+        reference = physics_config("vbd", "shake", towel=True)
+        pads = physics_config("vbd", "shake", towel=True, vbd_contact="pads")
+        self.assertEqual(reference.num_substeps, 4)
+        self.assertTrue(reference.use_cuda_graph and pads.use_cuda_graph)
+        self.assertTrue(reference.solver_cfg.proxies[0].collision_pipeline.enable_rigid_soft_full_surface_contact)
+        self.assertTrue(callable(pads.solver_cfg.proxies[0].collision_pipeline))
+        builder = newton.ModelBuilder()
+        for name in ("TabletopContact", *FINGERS):
+            body = builder.add_body(label=name)
+            builder.add_shape_box(body, hx=.1, hy=.1, hz=.01)
+        visual = newton.ModelBuilder.ShapeConfig(has_shape_collision=False, has_particle_collision=False)
+        builder.add_shape_box(body, hx=.1, hy=.1, hz=.01, cfg=visual)
+        builder.add_cloth_grid(pos=(0., 0., .01), rot=wp.quat_identity(), vel=(0., 0., 0.),
+                               dim_x=2, dim_y=2, cell_x=.01, cell_y=.01, mass=.001)
+        model = builder.finalize(device="cpu")
+        pipeline = collision_pipeline(model)
+        self.assertIn(0, pipeline.soft_rigid_contact_pairs.numpy()[:, 1])
+        self.assertEqual(pipeline.soft_contact_max, 3 * model.particle_count + 2 * (model.edge_count + model.tri_count))
+        for pairs in (pipeline.soft_edge_rigid_pairs, pipeline.soft_face_rigid_pairs):
+            self.assertEqual(set(pairs.numpy()[:, 1]), {1, 2})
+
+    def test_sparse_metrics_keep_phase_endpoints_and_use_elapsed_time(self):
+        phases = ["close"] * 4 + ["trial"] * 4 + ["lift"] * 3
+        self.assertEqual(metric_sample_steps(9, phases, 5), {0, 3, 4, 5, 7, 8})
+        points = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., .02]])
+        mesh = dict(points=points, edges=np.array([[0, 1], [1, 2], [2, 0]]),
+                    faces=np.array([[0, 1, 2]]), areas=np.array([.5]))
+        meta = dict(table_bounds=[[0, 0, -1], [1, 1, 0]], thickness_m=.002)
+        with TemporaryDirectory() as out:
+            recorder = Recorder(Path(out), mesh, meta, None, False)
+            try:
+                recorder.sample(0, points, None)
+                self.assertAlmostEqual(recorder.rows[-1]["off_table_area_fraction"], 1 / 3)
+                recorder.sample(5, points + [0., 0., 5 * DT], None)
+                self.assertAlmostEqual(recorder.rows[-1]["rms_node_speed_m_s"], 1.)
+            finally:
+                recorder.close()
+
     def test_metric_glb_and_center_fold_fit_table(self):
         from scripts.white_cloth_shake.towel import SOURCE, THICKNESS, centered_table_pose
         from src.simulation_config.glb_geometry import read_glb

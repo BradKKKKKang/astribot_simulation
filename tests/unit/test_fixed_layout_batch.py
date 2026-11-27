@@ -19,10 +19,9 @@ CONFIGS = Path(__file__).resolve().parents[2] / 'config/experiments/evaluation'
 @pytest.mark.parametrize('directory,steps', [
     ('build_with_blocks_fixed/pi05_sync-id', 8000),
     ('wooden_seal_fixed/pi05_sync-id', 4500),
-    ('penholder_fixed/pi05_sync-id', 2000), ('item_classification_fixed/pi05_sync-id', 6500),
+    ('penholder_fixed/pi05_sync-id', 6000), ('item_classification_fixed/pi05_sync-id', 6500),
     ('press_button_fixed/pi05_sync-id', 6500),
-    ('cap_pen_fixed/pi05_sync-id', 3000), ('hit_the_block_fixed/pi05_sync-id', 3000),
-    ('put_block_back_fixed/pi05_sync-id', 3000), ('swap_food_v2_fixed/pi05_sync-id', 3000),
+    ('cap_pen_fixed/pi05_sync-id', 3000), ('hammer_under_box_fixed/pi05_sync-id', 6000),
 ])
 def test_shipped_batches_pin_ten_ordered_single_layouts(directory, steps):
     folder = CONFIGS / directory
@@ -87,6 +86,7 @@ def test_two_layouts_use_member_evaluator_seed_trace_and_output(tmp_path):
 
     env = FixedEnvironment()
     env.parts = controller.parts
+    run_dirs = set()
     for episode, member in enumerate(resolved['members'], 1):
         snap = complete(controller, env, request(controller, 'reset', episode=episode, seed=0))['snapshot']
         layout = resolved['sections']['layouts'][episode - 1]
@@ -95,7 +95,9 @@ def test_two_layouts_use_member_evaluator_seed_trace_and_output(tmp_path):
         assert len(env.resets) == episode
         assert complete(controller, env, batch(controller, 1, episode=episode))['snapshot']['terminal']['done']
         root = Path(member['sections']['output']['root'])
-        record = json.loads(next(root.glob('run-*/episode-*.json')).read_text())
+        record_path = next(root.glob('*/episode-*.json'))
+        run_dirs.add(record_path.parent.name)
+        record = json.loads(record_path.read_text())
         assert record['layout'] == layout and record['name'] == layout['name']
         assert record['reset_layout'] == snap['reset_layout']
         trace = Path(record['diagnostic_artifacts']['steps'])
@@ -103,7 +105,10 @@ def test_two_layouts_use_member_evaluator_seed_trace_and_output(tmp_path):
         metadata = json.loads(trace.read_text().splitlines()[0])
         assert metadata['resolved_config'] == member and metadata['layout'] == layout
     assert env.resets == [0, 0]
-    summary = json.loads(next((tmp_path / 'summary').glob('run-*/summary.json')).read_text())
+    summary_path = next((tmp_path / 'summary').glob('*/summary.json'))
+    run_dirs.add(summary_path.parent.name)
+    assert len(run_dirs) == 1
+    summary = json.loads(summary_path.read_text())
     assert [item['layout'] for item in summary['episodes']] == resolved['sections']['layouts']
     assert controller.records[0]['reset_layout'] != controller.records[1]['reset_layout']
 

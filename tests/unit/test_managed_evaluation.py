@@ -1,6 +1,7 @@
 """Deterministic protocol/physics boundary tests; no ROS or Isaac imports."""
 import copy
 import json
+import re
 import threading
 from types import SimpleNamespace
 
@@ -179,7 +180,9 @@ def test_success_truncates_chunk_and_new_episode_resets_history(setup, tmp_path)
     terminal = complete(controller, env, batch(controller, 2, episode=2))['snapshot']
     assert terminal['terminal']['reason'] == 'timeout'
     assert env.steps == 3
-    summaries = list(tmp_path.glob('run-*/summary.json'))
+    summaries = list(tmp_path.glob('*/summary.json'))
+    assert len(summaries) == 1
+    assert re.fullmatch(r'measured_\d{8}_\d{6}_001', summaries[0].parent.name)
     summary = json.loads(summaries[0].read_text())
     assert summary['counts'] == {'success': 1, 'timeout': 1, 'aborted': 0, 'error': 0}
     assert len(list(summaries[0].parent.glob('episode-*.json'))) == 2
@@ -203,7 +206,10 @@ def test_empty_success_runs_to_budget_and_next_episode_without_passing(setup, tm
         assert terminal['evaluation']['status'] == 'unknown'
         assert terminal['evaluation']['predicates'] == []
         assert terminal['terminal'] == {'done': True, 'reason': 'timeout'}
-    summary = json.loads(next(tmp_path.glob('run-*/summary.json')).read_text())
+    summaries = list(tmp_path.glob('*/summary.json'))
+    assert len(summaries) == 1
+    assert re.fullmatch(r'measured_\d{8}_\d{6}_001', summaries[0].parent.name)
+    summary = json.loads(summaries[0].read_text())
     assert summary['counts'] == {'success': 0, 'timeout': 2, 'aborted': 0, 'error': 0}
     assert all(item['evidence_status'] == 'unknown' for item in summary['episodes'])
 
@@ -564,8 +570,8 @@ def test_report_failure_replaces_success_with_execution_error(setup, monkeypatch
     assert controller.submit(value)['error']['execution_uncertain']
     assert controller.terminal == {'done': True, 'reason': 'error'}
     assert len(controller.records) == 1 and controller.records[0]['terminal']['reason'] == 'error'
-    report = json.loads(next(tmp_path.glob('run-*/episode-000001.json')).read_text())
-    summary = json.loads(next(tmp_path.glob('run-*/summary.json')).read_text())
+    report = json.loads(next(tmp_path.glob('*/episode-000001.json')).read_text())
+    summary = json.loads(next(tmp_path.glob('*/summary.json')).read_text())
     assert report['terminal']['reason'] == 'error' and 'report write failed' in report['error']
     assert summary['counts']['success'] == 0 and summary['counts']['error'] == 1
 
@@ -658,10 +664,14 @@ def test_snapshot_reuses_model_jpegs_for_console_and_stops_on_error(monkeypatch)
     env = SimpleNamespace(robot_profile_data={'parts': []}, render_mode='rgb_array',
         camera_names=names, scene={name: SimpleNamespace(
             update=lambda *a, name=name, **kw: calls.append(('refresh', name, kw))) for name in names},
-        sim=SimpleNamespace(render=lambda: calls.append('render')),
-        render_single_camera=lambda name: {'rgb_img': rgb},
+        sim=SimpleNamespace(render=lambda: calls.append('render'), get_physics_step_count=lambda: 0),
+        reset_generation=0, _render_key=None, _rgb_cache={}, _jpeg_cache={}, _refreshed_cameras=set(),
+        render_single_camera=lambda name, env_id: {'rgb_img': rgb},
         multi_robot_ros_interface=SimpleNamespace(get_timestamp=lambda: 1,
             publish_sdk_camera_jpeg=lambda name, payload, header: published.update({name: payload})))
+    from types import MethodType
+    for method in ('_render_managed_boundary', 'managed_rgb', '_managed_jpeg'):
+        setattr(env, method, MethodType(_isaac_method(method), env))
     capture = _isaac_method('managed_snapshot')
     assert capture(env, capture_images=False)['images'] == {}
     assert not calls and not published
@@ -673,8 +683,11 @@ def test_snapshot_reuses_model_jpegs_for_console_and_stops_on_error(monkeypatch)
         assert payload == published[name]
         decoded = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR)
         assert decoded[0, 0, 2] > 220 and decoded[0, 0, 0] < 10
+    assert capture(env, capture_images=True) == result
+    assert calls.count('render') == 1
     published.clear()
-    env.render_single_camera = lambda name: (_ for _ in ()).throw(RuntimeError('sensor failed'))
+    env.reset_generation += 1
+    env.render_single_camera = lambda name, env_id: (_ for _ in ()).throw(RuntimeError('sensor failed'))
     with pytest.raises(RuntimeError, match='sensor failed'):
         capture(env, capture_images=True)
     assert calls[-1][:2] == ('refresh', names[0])
@@ -683,7 +696,8 @@ def test_snapshot_reuses_model_jpegs_for_console_and_stops_on_error(monkeypatch)
     # An unavailable image must report the camera and shape, never publish a
     # partial snapshot or try to repair the frame by advancing physics.
     for missing in names:
-        env.render_single_camera = lambda name: {'rgb_img': (
+        env.reset_generation += 1
+        env.render_single_camera = lambda name, env_id: {'rgb_img': (
             np.empty((0,), dtype=np.uint8) if name == missing else rgb)}
         with pytest.raises(RuntimeError, match=f'snapshot RGB unavailable: {missing}'):
             capture(env, capture_images=True)
@@ -713,3 +727,53 @@ def test_snapshot_jpeg_publication_respects_stream_switch_and_subscribers():
     publisher.get_subscription_count = lambda: 1
     publish(interface, 'head', b'jpeg', 'header')
     assert published == [{'header': 'header', 'format': 'jpeg', 'data': b'jpeg'}]
+
+
+def test_run_dir_naming_uses_model_timestamp_sequence_and_preserves_atlas_id(setup, tmp_path):
+    from src.evaluation.run_naming import extract_model_name
+
+    assert extract_model_name('config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/batch.json') == 'pi05_sync-id'
+    assert extract_model_name('config/experiments/evaluation/fold_tshirt_fix.yaml') == 'fold_tshirt_fix'
+
+    original, env = setup
+    controller = ManagedEvaluation(
+        original.resolved,
+        experiment_path='config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/batch.json',
+    )
+    # First run with an unsafe/arbitrary run_id gets a readable sequential directory name.
+    first_reset = request(controller, 'reset', episode=1, seed=42)
+    first_reset['run_id'] = '../../unsafe/run'
+    complete(controller, env, first_reset)
+    stop1 = request(controller, 'stop')
+    stop1['run_id'] = '../../unsafe/run'
+    complete(controller, env, stop1)
+    first_dir = controller.run_dir_name
+    assert re.fullmatch(r'pi05_sync-id_\d{8}_\d{6}_001', first_dir)
+    assert (tmp_path / first_dir / 'summary.json').is_file()
+
+    # Second run for the same task+model increments to 002.
+    second_reset = request(controller, 'reset', episode=1, seed=42)
+    second_reset['request_id'] = 'reset-run-2'
+    second_reset['run_id'] = 'another-opaque-id'
+    complete(controller, env, second_reset)
+    stop2 = request(controller, 'stop')
+    stop2['request_id'] = 'stop-run-2'
+    stop2['run_id'] = 'another-opaque-id'
+    complete(controller, env, stop2)
+    second_dir = controller.run_dir_name
+    assert re.fullmatch(r'pi05_sync-id_\d{8}_\d{6}_002', second_dir)
+    assert (tmp_path / second_dir / 'summary.json').is_file()
+
+    # A valid Atlas-formatted run_id is preserved verbatim without hashing.
+    atlas_id = 'pi05_sync-id_20261126_173500_003'
+    third_reset = request(controller, 'reset', episode=1, seed=42)
+    third_reset['request_id'] = 'reset-run-3'
+    third_reset['run_id'] = atlas_id
+    complete(controller, env, third_reset)
+    stop3 = request(controller, 'stop')
+    stop3['request_id'] = 'stop-run-3'
+    stop3['run_id'] = atlas_id
+    complete(controller, env, stop3)
+    assert controller.run_dir_name == atlas_id
+    assert (tmp_path / atlas_id / 'summary.json').is_file()
+    assert (tmp_path / atlas_id / 'episode-000001' / 'steps.jsonl').is_file()
