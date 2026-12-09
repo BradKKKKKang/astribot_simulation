@@ -7,7 +7,8 @@ import h5py
 import numpy as np
 
 TASKS = {"seal": ("put_seal_back", "wooden_seal_fixed"),
-         "hammer": ("hammer_under_box_hit_cuboid", "hammer_under_box_fixed")}
+         "hammer": ("hammer_under_box_hit_cuboid", "hammer_under_box_fixed"),
+         "towel": ("flatten_towel", "flatten_towel_fixed")}
 PARTS = ("chassis", "torso", "arm_left", "gripper_left", "arm_right", "gripper_right", "head")
 WIDTHS = (3, 4, 7, 1, 7, 1, 2)
 CAMERAS = ("head_rgbd", "left_wrist_rgbd", "right_wrist_rgbd")
@@ -41,7 +42,7 @@ def timing(commands, states, start, end):
     return result
 
 
-def extract(path, dest, seconds):
+def extract(path, dest, seconds, head_video=False):
     dest.mkdir(parents=True, exist_ok=False)
     with h5py.File(path) as f:
         raw = f["joints_dict"]
@@ -81,9 +82,16 @@ def extract(path, dest, seconds):
             if not len(stamps):
                 raise ValueError(f"Missing {camera}")
             frames = {}
-            for n in range(0, steps + 1, 50):
+            if head_video and camera == "head_rgbd":
+                from src.evaluation.demo import sample_due
+                sample_steps = [n for n in range(steps + 1) if sample_due(n) or n == steps]
+            else:
+                sample_steps = range(0, steps + 1, 50)
+            for n in sample_steps:
                 j = int(np.argmin(abs(stamps - t[n])))
                 if abs(stamps[j] - t[n]) > .06:
+                    if head_video and camera == "head_rgbd":
+                        raise ValueError(f"No synchronized head frame at step {n}")
                     continue
                 i, a, b = locations[j]
                 (dest / f"real_{camera}_{n:04}.jpg").write_bytes(g[f"data_{i}"][a:b].tobytes())
@@ -99,8 +107,12 @@ if __name__ == "__main__":
     p.add_argument("task", choices=TASKS)
     p.add_argument("episodes", type=int, nargs="+")
     p.add_argument("--seconds", type=float, default=40)
+    p.add_argument("--head-video", action="store_true", help="extract head frames at managed recorder cadence")
     args = p.parse_args()
     name = f"real_eval-{TASKS[args.task][0]}-pi05_sync-id"
     for ep in args.episodes:
-        extract(args.root / name / f"{name}_episode_abs_{ep}.hdf5",
-                args.output / f"{args.task}{ep:02}", args.seconds)
+        filename = f"{name}_episode_abs_{ep}.hdf5"
+        path = args.root / name / filename
+        if not path.exists():
+            path = args.root / filename
+        extract(path, args.output / f"{args.task}{ep:02}", args.seconds, args.head_video)

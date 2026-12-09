@@ -1,8 +1,8 @@
 {
   "name": "green_bone_dish",
   "source": {
-    "path": "/home/zihengkang/assets/green_bone_dish.glb",
-    "sha256": "c2270e723a7783cbefd1b7993e02e25f20aefc5bdcd95832cd1728eb86ea5de4"
+    "path": "green_bone_dish.glb",
+    "sha256": "d081eba06be5dc082f476fb4bf8bf847b2b3479d09d6880dd9d3d8285b995989"
   },
   "source_transform": {
     "scale": [
@@ -23,6 +23,8 @@
   "physics": {
     "body_type": "dynamic",
     "collision": "sdf",
+    "sdf_resolution": 128,
+    "sdf_narrow_band": 0.008,
     "mass": 0.085,
     "friction": 0.65,
     "restitution": 0

@@ -225,6 +225,12 @@ def test_managed_success_must_be_an_explicit_list(setup, success):
         validate_managed_config(resolved, {})
 
 
+@pytest.mark.parametrize('num_envs', [0, 2, 3, 5, 11, True, 10.0])
+def test_managed_admission_rejects_unsupported_counts(num_envs):
+    with pytest.raises(ValueError, match='managed num_envs'):
+        validate_managed_config({}, {}, num_envs=num_envs)
+
+
 @pytest.mark.parametrize('mutate', [
     lambda r: r['payload']['commands'].pop('arm'),
     lambda r: r['payload']['commands']['arm']['position'].append(0),
@@ -705,28 +711,90 @@ def test_snapshot_reuses_model_jpegs_for_console_and_stops_on_error(monkeypatch)
         assert not published
 
 
-def test_snapshot_jpeg_publication_respects_stream_switch_and_subscribers():
+def _ros_camera_interface():
     import ast
     from pathlib import Path
     path = Path(__file__).parents[2] / 'src/simu_utils/robot_ros_interface.py'
     cls = next(n for n in ast.parse(path.read_text()).body
                if isinstance(n, ast.ClassDef) and n.name == 'MultiRobotRosInterface')
-    method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'publish_sdk_camera_jpeg')
-    namespace = {'CompressedImage': lambda **kw: kw}
-    exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), 'exec'), namespace)
+    namespace = {'Any': object, 'CompressedImage': SimpleNamespace, 'ros_version': None}
+    exec(compile(ast.Module(body=[cls], type_ignores=[]), str(path), 'exec'), namespace)
+    return namespace['MultiRobotRosInterface']()
+
+
+def test_snapshot_jpeg_publication_respects_stream_switch_and_subscribers():
+    interface = _ros_camera_interface()
     published = []
     publisher = SimpleNamespace(get_subscription_count=lambda: 1, publish=published.append)
-    interface = SimpleNamespace(sdk_camera_streaming=False, camera_compressed_ros_pub={'head': publisher})
-    publish = namespace['publish_sdk_camera_jpeg']
-    publish(interface, 'head', b'jpeg', 'header')
+    interface.camera_compressed_ros_pub = {'head': publisher}
+    interface.sdk_camera_streaming = False
+    interface.publish_sdk_camera_jpeg('head', b'jpeg', 'header')
     assert not published
     interface.sdk_camera_streaming = True
     publisher.get_subscription_count = lambda: 0
-    publish(interface, 'head', b'jpeg', 'header')
+    interface.publish_sdk_camera_jpeg('head', b'jpeg', 'header')
     assert not published
     publisher.get_subscription_count = lambda: 1
-    publish(interface, 'head', b'jpeg', 'header')
-    assert published == [{'header': 'header', 'format': 'jpeg', 'data': b'jpeg'}]
+    interface.publish_sdk_camera_jpeg('head', b'jpeg', 'header')
+    assert published == [SimpleNamespace(header='header', format='jpeg', data=b'jpeg')]
+
+
+def test_ten_env_snapshots_publish_each_slots_rgb_and_joints(monkeypatch):
+    import base64
+    import sys
+    from unittest.mock import Mock
+    import cv2
+    import numpy as np
+    import torch
+    from tests.unit.test_isaaclab_gripper import load_env_class
+
+    env = object.__new__(load_env_class(monkeypatch))
+    monkeypatch.setattr(sys.modules['std_msgs.msg'], 'Header', SimpleNamespace)
+    env.num_envs, env.camera_names = 10, list(CAMERAS)
+    indices = torch.arange(env.num_envs)
+    env.robot_profile_data = {'parts': [{'name': 'arm', 'feedback_joints': ['joint']}]}
+    env.robot_joint_map, env.joint_name_to_index = {'arm': ['joint']}, {'joint': 0}
+    env.robot = SimpleNamespace(data=SimpleNamespace(joint_pos=indices[:, None], joint_vel=-indices[:, None]))
+    env._render_key, env._refreshed_cameras = None, set()
+    env._rgb_cache, env._jpeg_cache, env._camera_distortions = {}, {}, {}
+    env.sim = Mock()
+    env.sim.get_physics_step_count.return_value = 1
+    env.scene = {}
+    for index, camera in enumerate(env.camera_names):
+        pixels = (indices * 20 + index * 4).to(torch.uint8)
+        rgb = pixels[:, None, None, None].expand(-1, 8, 8, 3)
+        env.scene[camera] = SimpleNamespace(data=SimpleNamespace(output={'rgb': rgb}), update=Mock())
+
+    interface = env.multi_robot_ros_interface = _ros_camera_interface()
+    topics = {}
+    def create_publisher(msg_type, topic, qos):
+        publisher = Mock()
+        publisher.get_subscription_count.return_value = 1
+        topics[topic] = publisher
+        return publisher
+    interface.node = SimpleNamespace(create_publisher=create_publisher)
+    interface.camera_qos, interface.env_camera_publishers = object(), {}
+    interface.get_timestamp = lambda: 1
+    interface.publish_sdk_camera_jpeg = Mock()
+    interface.setup_env_camera_publishers(env.num_envs, env.camera_names)
+    assert len(topics) == 30
+
+    for i in range(10):
+        identity = dict(run_id='test', wave_id=1, episode_id=i+1, env_id=i, step_id=1)
+        snap = env.managed_snapshot(env_id=i, capture_images=True, identity=identity)
+        assert snap['joints']['arm'] == dict(joint_names=['joint'], position=[i], velocity=[-i])
+        for index, camera in enumerate(env.camera_names):
+            payload = base64.b64decode(snap['images'][camera]['data_base64'])
+            decoded = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+            assert decoded.shape == (8, 8) and np.all(decoded == i * 20 + index * 4)
+            publisher = topics[f'/astribot_camera/env_{i}/{camera}/color_compress/compressed']
+            publisher.publish.assert_called_once()
+            message, = publisher.publish.call_args.args
+            assert message.data == payload and json.loads(message.header.frame_id) == identity
+            if i == 0:
+                interface.publish_sdk_camera_jpeg.assert_any_call(camera, payload, message.header)
+    assert interface.publish_sdk_camera_jpeg.call_count == 3
+    env.sim.render.assert_called_once()
 
 
 def test_run_dir_naming_uses_model_timestamp_sequence_and_preserves_atlas_id(setup, tmp_path):
@@ -777,3 +845,94 @@ def test_run_dir_naming_uses_model_timestamp_sequence_and_preserves_atlas_id(set
     assert controller.run_dir_name == atlas_id
     assert (tmp_path / atlas_id / 'summary.json').is_file()
     assert (tmp_path / atlas_id / 'episode-000001' / 'steps.jsonl').is_file()
+
+
+def test_lumo3_run_id_routes_member_videos_and_traces_under_lumo3_policy_dir(tmp_path):
+    from pathlib import Path
+    from src.evaluation.managed_wave import ManagedWave
+    from src.evaluation.run_naming import model_from_run_dir_name, resolve_member_output_root
+    from src.simulation_config.experiment_config import resolve_experiment
+
+    assert model_from_run_dir_name('lumo3_20261207_203000_001') == 'lumo3'
+    assert model_from_run_dir_name('opaque-id') is None
+    assert resolve_member_output_root(
+        tmp_path / 'outputs/evaluation/wooden_seal_fixed/pi05_sync-id/00',
+        run_dir_name='lumo3_20261207_203000_001',
+        experiment_model='pi05_sync-id',
+    ) == tmp_path / 'outputs/evaluation/wooden_seal_fixed/lumo3/00'
+    assert resolve_member_output_root(
+        tmp_path / 'outputs/evaluation/wooden_seal_fixed/pi05_sync-id/00',
+        run_dir_name='pi05_sync-id_20261207_203000_001',
+        experiment_model='pi05_sync-id',
+    ) == tmp_path / 'outputs/evaluation/wooden_seal_fixed/pi05_sync-id/00'
+    assert resolve_member_output_root(
+        tmp_path / 'outputs/evaluation/wooden_seal_fixed/batch',
+        run_dir_name='lumo3_20261207_203000_001',
+        experiment_model='pi05_sync-id',
+    ) == tmp_path / 'outputs/evaluation/wooden_seal_fixed/batch'
+
+    repo_root = Path(__file__).resolve().parents[2]
+    resolved = resolve_experiment(repo_root / 'config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/batch.json')
+    batch_root = tmp_path / 'outputs/evaluation/cap_pen_fixed/batch'
+    resolved['sections']['output'] = {'root': str(batch_root)}
+    for idx, member in enumerate(resolved['members']):
+        member['sections']['output'] = {
+            'root': str(tmp_path / f'outputs/evaluation/cap_pen_fixed/pi05_sync-id/{idx:02d}')
+        }
+    member0_root = tmp_path / 'outputs/evaluation/cap_pen_fixed/pi05_sync-id/00'
+
+    controller = ManagedEvaluation(
+        resolved,
+        experiment_path='config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/batch.json',
+    )
+
+    class FixedBatchEnv(Environment):
+        def reset(self, seed, options=None):
+            super().reset(seed)
+
+    env = FixedBatchEnv()
+    env.parts = controller.parts
+
+    lumo3_id = 'lumo3_20261207_203000_001'
+    reset_req = request(controller, 'reset', episode=1, seed=0)
+    reset_req['request_id'] = 'lumo3-reset-1'
+    reset_req['run_id'] = lumo3_id
+    complete(controller, env, reset_req)
+    stop_req = request(controller, 'stop')
+    stop_req['request_id'] = 'lumo3-stop-1'
+    stop_req['run_id'] = lumo3_id
+    complete(controller, env, stop_req)
+
+    assert controller.run_dir_name == lumo3_id
+    assert (batch_root / lumo3_id / 'summary.json').is_file()
+    lumo3_member = tmp_path / 'outputs/evaluation/cap_pen_fixed/lumo3/00' / lumo3_id
+    assert (lumo3_member / 'episode-000001.json').is_file()
+    assert (lumo3_member / 'episode-000001' / 'steps.jsonl').is_file()
+    assert not (member0_root / lumo3_id).exists()
+
+    # Verify pi05_sync-id runs still write under pi05_sync-id/00.
+    pi05_id = 'pi05_sync-id_20261207_203100_001'
+    reset_pi = request(controller, 'reset', episode=1, seed=0)
+    reset_pi['request_id'] = 'pi05-reset-1'
+    reset_pi['run_id'] = pi05_id
+    complete(controller, env, reset_pi)
+    stop_pi = request(controller, 'stop')
+    stop_pi['request_id'] = 'pi05-stop-1'
+    stop_pi['run_id'] = pi05_id
+    complete(controller, env, stop_pi)
+    assert (batch_root / pi05_id / 'summary.json').is_file()
+    assert (member0_root / pi05_id / 'episode-000001' / 'steps.jsonl').is_file()
+
+    # Verify ManagedWave template also routes member outputs under lumo3/00.
+    wave = ManagedWave(
+        resolved,
+        num_envs=10,
+        experiment_path='config/experiments/evaluation/cap_pen_fixed/pi05_sync-id/batch.json',
+    )
+    wave_run_id = 'lumo3_20261207_203200_002'
+    allocated = wave._allocate_run_dir(wave_run_id)
+    assert allocated == wave_run_id
+    member = copy.copy(wave.template)
+    member._begin_episode(wave_run_id, 1, 0, run_dir_name=allocated)
+    assert member._output_root(member.evaluator.sections) == tmp_path / 'outputs/evaluation/cap_pen_fixed/lumo3/00'
+    assert member._output_root(member.sections) == batch_root

@@ -1,9 +1,9 @@
 {
   "name": "red_markpen",
   "source": {
-    "path": "/home/zihengkang/assets/red_markpen.glb",
-    "sha256": "8e4fa441b4e7a0de2fc4eee410cb739e453c04fe3154fb5751b70f6f3f1c44c3",
-    "description": "User-supplied GLB; source remains unchanged. Calibrated to the user-measured 0.15 m length along local Z; maximum cross-section diameter in local X/Y set to 0.016 m at the user's request. Source bounds are 0.10899999737739563 x 0.10899999737739563 x 1.0; source_transform.scale maps them to meters."
+    "path": "red_markpen.glb",
+    "sha256": "8680becf8b0eddf9119798eaed283a8109d9268238d374ced5802e770e9bf88b",
+    "description": "Calibrated metric GLB (0.15 m length along local Z, 0.016 m maximum cross-section diameter in local X/Y baked onto GLB root node)."
   },
   "source_transform": {
     "quaternion_wxyz": [
@@ -13,9 +13,9 @@
       0
     ],
     "scale": [
-      0.14678899435751797,
-      0.14678899435751797,
-      0.15
+      1,
+      1,
+      1
     ]
   },
   "physics": {
@@ -23,7 +23,14 @@
     "collision": "convex_hull",
     "friction": 1.0,
     "restitution": 0,
-    "mass": 0.02
+    "mass": 0.02,
+    "condim": 6,
+    "rolling_friction": 0.002,
+    "torsional_friction": 0.005,
+    "contact_solref": [
+      0.01,
+      1.0
+    ]
   },
   "geometry": {
     "meters_per_unit": 1

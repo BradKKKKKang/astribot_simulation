@@ -8,7 +8,10 @@ from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
-from real_eval_trial import ROOT, PARTS, SLICES
+if __package__:
+    from .real_eval_trial import ROOT, PARTS, SLICES
+else:
+    from real_eval_trial import ROOT, PARTS, SLICES
 
 
 def tcp_pose(q, side):
@@ -99,25 +102,26 @@ def camera_scores(case, trial):
 
 def verify_physics_trace(trial, sim):
     """Check that Isaac logged the SDK payload and exactly the returned feedback at every boundary."""
-    trace, = (trial / "physics").glob("run-*/episode-*/steps.jsonl")
+    trace, = (trial / "physics").glob("*/episode-*/steps.jsonl")
     digest = hashlib.sha256()
     n_command = n_state = 0
+    commands, positions = sim["command"], sim["position"]
     with trace.open() as handle:
         for line in handle:
             record = json.loads(line)
             event = record.get("event")
             if event == "command":
                 cmd = np.concatenate([record["commands"]["astribot_"+part]["position"] for part in PARTS[1:]])
-                if record["step_id"] != n_command+1 or not np.array_equal(cmd, sim["command"][n_command]):
+                if record["step_id"] != n_command+1 or not np.array_equal(cmd, commands[n_command]):
                     raise ValueError(f"Physical command mismatch at step {n_command+1}")
                 digest.update(cmd.astype("<f8").tobytes())
                 n_command += 1
             elif event == "state":
                 q = np.concatenate([record["joints"]["astribot_"+part]["position"] for part in PARTS])
-                if record["step_id"] != n_state or not np.array_equal(q, sim["position"][n_state]):
+                if record["step_id"] != n_state or not np.array_equal(q, positions[n_state]):
                     raise ValueError(f"Physical state mismatch at step {n_state}")
                 n_state += 1
-    if n_command != len(sim["command"]) or n_state != n_command+1:
+    if n_command != len(commands) or n_state != n_command+1:
         raise ValueError(f"Incomplete physics trace in {trial}")
     return digest.hexdigest()
 

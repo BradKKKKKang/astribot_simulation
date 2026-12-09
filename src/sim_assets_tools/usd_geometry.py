@@ -4,8 +4,9 @@ import json
 from pathlib import Path
 
 import numpy as np
-from pxr import Sdf, Usd, UsdGeom, UsdShade, Vt
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt
 
+from src.simulation_config.glb_geometry import read_glb, rotation_matrix
 from src.simulation_config.scene_assets import baked_geometry, transformed_primitives
 from .simulation_mesh import combined, centerline, ordered_line, surface, volume
 
@@ -32,11 +33,28 @@ def mesh(stage, path, p, f):
     return item
 
 
-def material(stage, index, colored, source, overrides, directory):
+def _adjust_base_color(color, overrides):
+    rgb = np.asarray(color[:3], dtype=np.float64)
+    if 'base_color_matrix' in overrides:
+        rgb = rgb @ np.asarray(overrides['base_color_matrix'], dtype=np.float64).T
+    if 'base_color_scale' in overrides:
+        rgb = rgb * np.asarray(overrides['base_color_scale'], dtype=np.float64)
+    rgb = np.clip(rgb, 0.0, 1.0)
+    return [float(rgb[0]), float(rgb[1]), float(rgb[2]), float(color[3])]
+
+
+def _metal_rough_channel_means(data):
+    import io
+    from PIL import Image
+    arr = np.asarray(Image.open(io.BytesIO(data)).convert('RGB'), dtype=np.float32) / 255.0
+    return float(arr[:, :, 1].mean()), float(arr[:, :, 2].mean())
+
+
+def material(stage, index, colored, source, overrides, directory, scope_prefix=''):
     document = source['document']
     spec = document['materials'][index] if index is not None else {}
     pbr = spec.get('pbrMetallicRoughness', {})
-    path = f'/Asset/Materials/m_{index}_{int(colored)}'
+    path = f'/Asset/Materials/m_{scope_prefix}{index}_{int(colored)}'
     mat = UsdShade.Material.Get(stage, path)
     if mat:
         return mat
@@ -44,27 +62,48 @@ def material(stage, index, colored, source, overrides, directory):
     shader = UsdShade.Shader.Define(stage, path + '/Surface')
     shader.CreateIdAttr('UsdPreviewSurface')
     types = Sdf.ValueTypeNames
-    color = pbr.get('baseColorFactor', [1., 1., 1., 1.])
-    rough = overrides.get('roughness', pbr.get('roughnessFactor', 1.))
-    metal = overrides.get('metallic', pbr.get('metallicFactor', 1.))
+    color = _adjust_base_color(pbr.get('baseColorFactor', [1., 1., 1., 1.]), overrides)
+    rough_overridden = 'roughness' in overrides
+    metal_overridden = 'metallic' in overrides
+    rough = float(overrides.get('roughness', pbr.get('roughnessFactor', 1.)))
+    metal = float(overrides.get('metallic', pbr.get('metallicFactor', 1.)))
+    extensions = spec.get('extensions', {})
+    coat = extensions.get('KHR_materials_clearcoat', {})
+    transmission = float(extensions.get('KHR_materials_transmission', {}).get('transmissionFactor', 0.0) or 0.0)
+    transmission = float(np.clip(transmission, 0.0, 1.0))
+    if transmission > 0.0:
+        # UsdPreviewSurface has no physical refraction port, and OmniGlass reflects
+        # black under no-IBL RTX evaluation scenes. Map glTF transmission to a
+        # clear dielectric alpha + glossy clearcoat so internal pins/wires show cleanly.
+        diffuse_scale = 1.0 - 0.32 * transmission
+        color = [color[0] * diffuse_scale, color[1] * diffuse_scale, color[2] * diffuse_scale,
+                 color[3] * (1.0 - 0.82 * transmission)]
+        if not rough_overridden:
+            rough = rough * (1.0 - 0.25 * transmission)
     diffuse = shader.CreateInput('diffuseColor', types.Color3f)
     diffuse.Set(tuple(color[:3]))
     opacity = shader.CreateInput('opacity', types.Float)
     opacity.Set(color[3])
     shader.CreateInput('metallic', types.Float).Set(metal)
     shader.CreateInput('roughness', types.Float).Set(rough)
-    extensions = spec.get('extensions', {})
-    coat = extensions.get('KHR_materials_clearcoat', {})
     if extensions:
         # UsdPreviewSurface has no sheen or clearcoat-normal port. Keep the
         # original factors and texture network available to a richer renderer.
         mat.GetPrim().SetCustomDataByKey('gltf_material_extensions', json.dumps(extensions, sort_keys=True))
     mat.GetPrim().SetCustomDataByKey('source_material_name', spec.get('name', 'Material'))
-    for port_name, factor in [('clearcoat', coat.get('clearcoatFactor')),
-                              ('clearcoatRoughness', coat.get('clearcoatRoughnessFactor')),
-                              ('ior', extensions.get('KHR_materials_ior', {}).get('ior'))]:
-        if factor is not None:
-            shader.CreateInput(port_name, types.Float).Set(factor)
+    clearcoat = overrides.get('clearcoat', coat.get('clearcoatFactor'))
+    clearcoat_rough = overrides.get('clearcoat_roughness', coat.get('clearcoatRoughnessFactor'))
+    if transmission > 0.0 and 'clearcoat' not in overrides:
+        clearcoat = max(float(clearcoat or 0.0), 0.9 * transmission)
+        if 'clearcoat_roughness' not in overrides:
+            clearcoat_rough = max(0.03, rough * 0.45)
+    if clearcoat is not None and float(clearcoat) > 0.0:
+        shader.CreateInput('clearcoat', types.Float).Set(float(clearcoat))
+        if clearcoat_rough is not None:
+            shader.CreateInput('clearcoatRoughness', types.Float).Set(float(clearcoat_rough))
+    ior = extensions.get('KHR_materials_ior', {}).get('ior')
+    if ior is not None:
+        shader.CreateInput('ior', types.Float).Set(float(ior))
     if colored:
         reader = UsdShade.Shader.Define(stage, path + '/VertexColor')
         reader.CreateIdAttr('UsdPrimvarReader_float3')
@@ -72,10 +111,14 @@ def material(stage, index, colored, source, overrides, directory):
         diffuse.ConnectToSource(reader.ConnectableAPI(), 'result')
     for name, texture in [('BaseColor', pbr.get('baseColorTexture')),
                           ('Normal', spec.get('normalTexture')),
-                          ('ClearcoatNormal', coat.get('clearcoatNormalTexture')),
                           ('MetalRough', pbr.get('metallicRoughnessTexture'))]:
         if texture is None:
             continue
+        if name == 'MetalRough':
+            connect_rough = not rough_overridden
+            connect_metal = (not metal_overridden) and (metal > 0.0)
+            if not connect_rough and not connect_metal:
+                continue
         tex = document['textures'][texture['index']]
         img = document['images'][tex['source']]
         view = document['bufferViews'][img['bufferView']]
@@ -105,17 +148,20 @@ def material(stage, index, colored, source, overrides, directory):
             diffuse.ConnectToSource(port, 'rgb')
             if spec.get('alphaMode', 'OPAQUE') != 'OPAQUE':
                 opacity.ConnectToSource(port, 'a')
-        elif name in ('Normal', 'ClearcoatNormal'):
+        elif name == 'Normal':
             strength = texture.get('scale', 1.)
             network.CreateInput('scale', types.Float4).Set((2*strength, 2*strength, 2., 1.))
             network.CreateInput('bias', types.Float4).Set((-strength, -strength, -1., 0.))
-            target = shader if name == 'Normal' else mat
-            target.CreateInput('normal' if name == 'Normal' else 'clearcoatNormal',
-                               types.Normal3f).ConnectToSource(port, 'rgb')
+            shader.CreateInput('normal', types.Normal3f).ConnectToSource(port, 'rgb')
         else:
+            g_mean, b_mean = _metal_rough_channel_means(data)
             network.CreateInput('scale', types.Float4).Set((1., rough, metal, 1.))
-            shader.GetInput('roughness').ConnectToSource(port, 'g')
-            shader.GetInput('metallic').ConnectToSource(port, 'b')
+            if connect_rough:
+                shader.GetInput('roughness').Set(float(np.clip(g_mean * rough, 0.0, 1.0)))
+                shader.GetInput('roughness').ConnectToSource(port, 'g')
+            if connect_metal:
+                shader.GetInput('metallic').Set(float(np.clip(b_mean * metal, 0.0, 1.0)))
+                shader.GetInput('metallic').ConnectToSource(port, 'b')
     mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), 'surface')
     return mat
 
@@ -155,19 +201,21 @@ def surface_appearance(stage, visual, sim_points, sim_faces, source_points, sour
     rendered.GetPrim().SetActive(False)
 
 
-def write_geometry(path, asset, kind):
-    src = baked_geometry(asset)
-    marker = asset.get('geometry', {}).get('cable', {}).get('centerline_node')
-    if any(line['node'] != marker for line in src.get('polylines', [])):
-        raise ValueError('identify the auxiliary GLB line geometry with geometry.cable.centerline_node')
-    parts = transformed_primitives(asset)
+def _source_transform_matrix(asset, scale=(1., 1., 1.)):
+    transform = asset['source_transform']
+    geometry = asset.get('geometry', {})
+    s = np.array(scale) * geometry.get('baked_scale', [1, 1, 1]) * geometry.get('meters_per_unit', 1.)
+    matrix = np.diag(s) @ rotation_matrix(transform['quaternion_wxyz']) @ np.diag(transform['scale'])
+    correction = np.eye(4)
+    correction[:3, :3] = matrix
+    if 'translation' in transform:
+        correction[:3, 3] = np.asarray(transform['translation'], dtype=float) * s
+    return correction
+
+
+def _write_visual_mesh(stage, prim_path, src, parts, material_overrides, directory, scope_prefix=''):
     p, f = combined(parts)
-    stage = stage_at(path)
-    root = stage.GetDefaultPrim()
-    root.SetCustomDataByKey('asset_id', asset['name'])
-    root.SetCustomDataByKey('source_sha256', src['sha256'])
-    root.SetCustomDataByKey('topology', kind)
-    visual = mesh(stage, '/Asset/Visual', p, f)
+    visual = mesh(stage, prim_path, p, f)
     binding = UsdShade.MaterialBindingAPI.Apply(visual.GetPrim())
     colors, normals, first = [], [], 0
     channels = sorted({k for part in parts for k in part['attributes'] if k.startswith('TEXCOORD_')})
@@ -178,22 +226,35 @@ def write_geometry(path, asset, kind):
         mid = part['material']
         spec = src['document']['materials'][mid] if mid is not None else {}
         double_sided |= spec.get('doubleSided', False)
-        base = spec.get('pbrMetallicRoughness', {}).get('baseColorFactor', [1]*4)
+        base = _adjust_base_color(spec.get('pbrMetallicRoughness', {}).get('baseColorFactor', [1]*4), material_overrides)
         colors.append(a.get('COLOR_0', np.ones_like(v))[:, :3] * base[:3])
         n = a.get('NORMAL')
         if n is None:
             tri = v[faces]
             fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-            n = np.zeros_like(v)
+            n = np.zeros_like(v, dtype=np.float64)
             for col in faces.T:
                 np.add.at(n, col, fn)
-            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-16)
+        else:
+            n = np.array(n, dtype=np.float64, copy=True)
+            norms = np.linalg.norm(n, axis=1)
+            bad = (~np.isfinite(norms)) | (norms < 1e-6)
+            if np.any(bad):
+                tri = v[faces]
+                fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+                fallback = np.zeros_like(v, dtype=np.float64)
+                for col in faces.T:
+                    np.add.at(fallback, col, fn)
+                n[bad] = fallback[bad]
+        norms = np.linalg.norm(n, axis=1, keepdims=True)
+        valid = np.isfinite(norms) & (norms > 1e-6)
+        n = np.where(valid, n / np.maximum(norms, 1e-16), np.array([0.0, 0.0, 1.0]))
         normals.append(n)
         for key in channels:
             uv = a.get(key, np.zeros((len(v), 2))).copy()
             uv[:, 1] = 1 - uv[:, 1]
             coords[key].append(uv)
-        mat = material(stage, mid, 'COLOR_0' in a, src, asset.get('material', {}), path.parent)
+        mat = material(stage, mid, 'COLOR_0' in a, src, material_overrides, directory, scope_prefix=scope_prefix)
         if len(parts) == 1:
             binding.Bind(mat)
         else:
@@ -210,6 +271,62 @@ def write_geometry(path, asset, kind):
         number = int(key.split('_')[-1])
         UsdGeom.PrimvarsAPI(visual).CreatePrimvar('st' if not number else f'st{number}',
             Sdf.ValueTypeNames.TexCoord2fArray, 'vertex').Set(Vt.Vec2fArray.FromNumpy(np.concatenate(values).astype('f')))
+    return visual, p, f, normals, coords
+
+
+def _write_articulation_geometry(path, asset, kind):
+    src = baked_geometry(asset)
+    stage = stage_at(path)
+    root = stage.GetDefaultPrim()
+    root.SetCustomDataByKey('asset_id', asset['name'])
+    root.SetCustomDataByKey('source_sha256', src['sha256'])
+    root.SetCustomDataByKey('topology', kind)
+    root.SetCustomDataByKey('articulated', True)
+    correction = _source_transform_matrix(asset)
+    cache = {}
+    mat_scopes = {}
+    for link in asset['physics']['articulation']['links']:
+        lname = link['name']
+        xf = UsdGeom.Xform.Define(stage, f'/Asset/{lname}')
+        pos = link.get('position', [0., 0., 0.])
+        if any(abs(v) > 0 for v in pos):
+            xf.AddTranslateOp().Set(Gf.Vec3d(*[float(v) for v in pos]))
+        vpath = str(Path(link['visual_path']).expanduser().resolve(strict=True))
+        if vpath not in cache:
+            g = read_glb(vpath, root_transform=correction)
+            if g['sha256'] != link['visual_sha256']:
+                raise ValueError(f'{asset["name"]}: link {lname} visual digest changed')
+            cache[vpath] = g
+            mat_scopes[vpath] = f'{lname}_'
+        g = cache[vpath]
+        offset = np.asarray(link.get('visual_offset', [0., 0., 0.]), dtype=float)
+        parts = []
+        for orig in g['primitives']:
+            item = {**orig, 'attributes': dict(orig['attributes'])}
+            if np.any(offset):
+                item['vertices'] = orig['vertices'] + offset
+            parts.append(item)
+        _write_visual_mesh(stage, f'/Asset/{lname}/Visual', g, parts,
+                           asset.get('material', {}), path.parent, scope_prefix=mat_scopes[vpath])
+    stage.GetRootLayer().Save()
+
+
+def write_geometry(path, asset, kind):
+    if kind == 'none' and asset.get('physics', {}).get('body_type') == 'articulation':
+        _write_articulation_geometry(path, asset, kind)
+        return
+    src = baked_geometry(asset)
+    marker = asset.get('geometry', {}).get('cable', {}).get('centerline_node')
+    if any(line['node'] != marker for line in src.get('polylines', [])):
+        raise ValueError('identify the auxiliary GLB line geometry with geometry.cable.centerline_node')
+    parts = transformed_primitives(asset)
+    stage = stage_at(path)
+    root = stage.GetDefaultPrim()
+    root.SetCustomDataByKey('asset_id', asset['name'])
+    root.SetCustomDataByKey('source_sha256', src['sha256'])
+    root.SetCustomDataByKey('topology', kind)
+    visual, p, f, normals, coords = _write_visual_mesh(
+        stage, '/Asset/Visual', src, parts, asset.get('material', {}), path.parent)
     geo = asset.get('geometry', {})
     options = geo.get(kind, {})
     scale = np.asarray(geo.get('baked_scale', [1, 1, 1]))
@@ -300,10 +417,15 @@ def inspect_geometry(path):
     root = stage.GetDefaultPrim()
     if str(root.GetPath()) != '/Asset' or UsdGeom.GetStageUpAxis(stage) != 'Z' or UsdGeom.GetStageMetersPerUnit(stage) != 1:
         raise ValueError('invalid asset root or coordinate system')
+    articulated = bool(root.GetCustomDataByKey('articulated'))
     textures = {}
     for prim in stage.Traverse():
         if UsdGeom.Xformable(prim) and UsdGeom.Xformable(prim).GetOrderedXformOps():
-            raise ValueError(f'non-identity asset transform at {prim.GetPath()}')
+            ops = UsdGeom.Xformable(prim).GetOrderedXformOps()
+            allowed_art_xform = (articulated and prim.GetParent() == root
+                                 and len(ops) == 1 and ops[0].GetOpType() == UsdGeom.XformOp.TypeTranslate)
+            if not allowed_art_xform:
+                raise ValueError(f'non-identity asset transform at {prim.GetPath()}')
         if any('Physics' in s or 'Physx' in s for s in prim.GetAppliedSchemas()):
             raise ValueError('physics schema in geometry layer')
         texture = prim.GetAttribute('inputs:file')
@@ -317,7 +439,21 @@ def inspect_geometry(path):
                 if checksum != name.stem:
                     raise ValueError(f'changed texture on {prim.GetPath()}')
                 textures[str(name)] = checksum
-    p = np.asarray(stage.GetPrimAtPath('/Asset/Visual').GetAttribute('points').Get(), dtype=float)
+    if articulated:
+        xform_cache = UsdGeom.XformCache()
+        chunks = []
+        for child in root.GetChildren():
+            vis = child.GetChild('Visual')
+            if not vis or not vis.IsA(UsdGeom.Mesh):
+                continue
+            pts = np.asarray(vis.GetAttribute('points').Get(), dtype=float)
+            tf = np.array(xform_cache.GetLocalToWorldTransform(vis), dtype=float)
+            chunks.append(pts @ tf[:3, :3] + tf[3, :3])
+        if not chunks:
+            raise ValueError('articulated geometry layer has no link visual meshes')
+        p = np.concatenate(chunks)
+    else:
+        p = np.asarray(stage.GetPrimAtPath('/Asset/Visual').GetAttribute('points').Get(), dtype=float)
     centered = p - p[0]
     _, s, axes = np.linalg.svd(centered, full_matrices=False)
     rank = int(sum(s > max(s) * 1e-10))

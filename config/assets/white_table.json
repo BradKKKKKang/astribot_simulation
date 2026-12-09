@@ -1,7 +1,7 @@
 {
   "name": "white_table",
   "source": {
-    "path": "meshes/white_table.glb",
+    "path": "white_table.glb",
     "sha256": "7323f4bd819c34c8ec02a8c1ffe03a5cee83c4a484607e3c1c31a09298f78c39",
     "description": "Calibrated GLB: length 1.40 m (source X), width 0.70 m (source Z), height 0.75 m (source Y). Rotate +90 degrees about X into Z-up."
   },

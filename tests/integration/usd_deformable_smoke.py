@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -34,17 +35,18 @@ def prepare(out):
         build(argparse.Namespace(config=cfg, asset=None, output=out/'usd', deformable=None, geometry=None, variant=None))
         glb.unlink()  # All subsequent loading and resetting must work from this USD generation.
     # Rebuild a single material without either source and then fail a build.
-    # The previous generation, both presets and untouched geometry stay readable.
+    # The active generation and untouched geometry stay readable, while obsolete generations are pruned.
     geometry = out/'usd/block_geom.usd'
-    original = geometry.resolve()
-    before = sha256(original.read_bytes()).hexdigest()
+    original_stat = geometry.stat()
+    before = sha256(geometry.read_bytes()).hexdigest()
     material = dict(bulk, youngs_modulus_pa=2500)
     delta = {'name':'block', 'deformable':{'kind':'volume', 'variants':{'soft':material}}}
     config = out/'material.json'
     config.write_text(json.dumps(delta))
     args = argparse.Namespace(config=config, asset=None, output=out/'usd', deformable=None, geometry=geometry, variant='soft')
     build(args)
-    assert original.samefile(geometry) and sha256(geometry.read_bytes()).hexdigest() == before
+    assert os.path.samestat(original_stat, geometry.stat()) and sha256(geometry.read_bytes()).hexdigest() == before
+    assert len(list((out/'usd'/'.versions').iterdir())) == 1
     snapshot, assets = catalog(out/'usd')
     assert set(assets['block']['physics']) == {'default', 'soft'}
     assert set(assets['block']['physics']['soft']) == set(ASSET_PRESETS)
@@ -56,7 +58,7 @@ def prepare(out):
         assert 'density_kg_m3' in str(exc)
     else:
         raise AssertionError('invalid variant replaced a valid catalog')
-    assert catalog(out/'usd')[0] == snapshot and original.samefile(geometry)
+    assert catalog(out/'usd')[0] == snapshot and os.path.samestat(original_stat, geometry.stat())
     print('PASS source-free physics build, geometry identity, atomic rollback', flush=True)
 
 
@@ -108,11 +110,11 @@ def run_s1_cable(out):
     if os.getenv('ROS_LOCALHOST_ONLY') != '1' or os.getenv('ROS_DOMAIN_ID') not in ('185','186'):
         raise RuntimeError('Use an isolated localhost test domain 185 or 186')
     cfg = build_experiment_simulation_config(resolve_experiment(ROOT/'config/experiments/evaluation/navy_towel.yaml'))
-    cfg.update(physics_preset='newton_vbd', task_reset=None, task_scene=None, mode='rgb_array',
+    cfg.update(physics_preset='newton', task_reset=None, task_scene=None, mode='rgb_array',
                camera_names=[], managed_evaluation=True)
     table = next(s for s in cfg['scene_objects'] if s['name'] == 'table')
-    table['asset'] = select_asset(catalog(), {'id':'white_table'}, 'newton_vbd', [1,1,1])
-    cable = select_asset(catalog(out/'usd'), {'id':'cord'}, 'newton_vbd', [1,1,1])
+    table['asset'] = select_asset(catalog(), {'id':'white_table'}, 'newton', [1,1,1])
+    cable = select_asset(catalog(out/'usd'), {'id':'cord'}, 'newton', [1,1,1])
     cfg['scene_objects'] = [table, {'name':'cord', 'asset':cable, 'scale':[1,1,1],
                                     'pose_world':[.62,0,.84,1,0,0,0]}]
     env = AstribotIsaacLabEnv(cfg)
@@ -132,10 +134,10 @@ def run_s1_cable(out):
 
 def main():
     from isaaclab.app import launch_simulation
-    from isaaclab_physx.physics import PhysxCfg
+    from isaaclab_newton.physics import NewtonCfg
     from src.simulation_config.physics_preset import physics_config
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('mode',choices=['prepare', 's1_cable', *ASSET_PRESETS])
+    p.add_argument('mode',choices=['prepare', 's1_cable', 'newton', 'newton_vbd'])
     p.add_argument('directory',type=Path)
     args = p.parse_args()
     out = args.directory.resolve()
@@ -143,14 +145,14 @@ def main():
         run_s1_cable(out)
         return
     if args.mode == 'prepare':
-        with launch_simulation(PhysxCfg(), {'headless':True,'visualizer':['none'],'require_kit':True}):
+        with launch_simulation(NewtonCfg(), {'headless':True,'visualizer':[],'require_kit':True}):
             prepare(out)
         return
-    names = ['block','cord'] if args.mode=='newton_vbd' else ['block']
+    names = ['block','cord'] if args.mode in ('newton', 'newton_vbd') else ['block']
     specs = [{'name':name,'asset':select_asset(catalog(out/'usd'),{'id':name},args.mode,[1,1,1]),
               'scale':[1,1,1],'pose_world':[i*.3,0,.24,1,0,0,0]} for i,name in enumerate(names)]
     physics = physics_config(args.mode,specs,robot=False)
-    with launch_simulation(physics, {'headless':True,'visualizer':['none'],'require_kit':True}) as resolved:
+    with launch_simulation(physics, {'headless':True,'visualizer':[],'require_kit':True}) as resolved:
         run(out,args.mode,specs,resolved)
 
 

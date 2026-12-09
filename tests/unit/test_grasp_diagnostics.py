@@ -1,47 +1,84 @@
+import sys
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
-from src.evaluation.grasp_diagnostics import read_contact_view
+from src.evaluation.grasp_diagnostics import GraspDiagnostics, read_newton_contacts
 from src.evaluation.cloth_grasp_diagnostics import compile_finger_hulls, sample_cloth_grasp
 
 
-def test_contacts_use_counts_copy_reused_buffers_and_convert_with_dt():
-    # Garbage/unoccupied slots must not leak into output. Friction querying
-    # overwrites the PhysX count/index buffers used by the preceding query.
-    counts = np.array([[2, 0]])
-    starts = np.array([[1, 0]])
-    received_dt = []
-    def normal(dt):
-        received_dt.append(dt)
-        return (np.array([[np.nan], [2.], [3.], [np.nan]]),
-                np.zeros((4, 3)), np.ones((4, 3)), np.zeros((4, 1)), counts, starts)
-    def friction(dt):
-        received_dt.append(dt)
-        counts[:] = [[1, 0]]
-        starts[:] = [[0, 0]]
-        return np.array([[.1, .2, .3]] * 4), np.zeros((4, 3)), counts, starts
-    view = SimpleNamespace(sensor_count=1, filter_count=2, max_contact_data_count=4,
-                           get_contact_data=normal, get_friction_data=friction)
-    result = read_contact_view(view, .01)
-    assert received_dt == [.01, .01]
-    assert result['pairs'][0]['normal_force_sum_n'] == 5.
-    assert len(result['pairs'][0]['contacts']) == 2
-    assert len(result['pairs'][0]['friction_anchors']) == 1
-    assert result['pairs'][1]['normal_force_sum_n'] == 0.
-    assert result['pairs'][1]['contacts'] == []
-    assert not result['possibly_truncated']
+@pytest.fixture
+def contact_buffer():
+    # Two active contacts with opposite slot order, followed by an unused slot.
+    return dict(count=2, capacity=3, shape_body=[8, 1, 3],
+                shape0=[1, 0, -1], shape1=[0, 1, -1],
+                normals=[[0, 1, 0], [0, -1, 0], [0, 0, 0]],
+                forces=[[1, -4, 3, 5, 6, 7], [-2, 6, -3, 8, 9, 10], [0] * 6],
+                points=[[1, 2, 3], [4, 5, 6], [0, 0, 0]], separations=[-.01, .02, 0],
+                finger_bodies={'left': 1, 'right': 3}, filter_bodies=[8, 42])
 
 
-def test_contacts_reject_invalid_buffer_ranges():
-    view = SimpleNamespace(sensor_count=1, filter_count=1, max_contact_data_count=1,
-        get_contact_data=lambda dt: (np.zeros((1, 1)), np.zeros((1, 3)), np.zeros((1, 3)),
-                                     np.zeros((1, 1)), np.array([[2]]), np.array([[0]])),
-        get_friction_data=lambda dt: (np.zeros((1, 3)), np.zeros((1, 3)),
-                                      np.array([[0]]), np.array([[0]])))
-    with pytest.raises(RuntimeError, match='capacity'):
-        read_contact_view(view, .01)
+def test_newton_contacts_project_wrench_onto_finger_and_filter_bodies(contact_buffer):
+    result = read_newton_contacts(**contact_buffer)
+    left, empty = result['left']['pairs']
+    assert left['contacts'] == [
+        dict(normal_force_n=4, point_world_m=[1, 2, 3], normal_world=[0, -1, 0], separation_m=-.01),
+        dict(normal_force_n=6, point_world_m=[4, 5, 6], normal_world=[0, -1, 0], separation_m=.02)]
+    assert left['friction_anchors'] == [
+        dict(force_world_n=[1, 0, 3], point_world_m=[1, 2, 3]),
+        dict(force_world_n=[2, 0, 3], point_world_m=[4, 5, 6])]
+    assert left['normal_force_sum_n'] == 10
+    assert empty['filter_index'] == 1 and empty['normal_force_sum_n'] == 0
+    assert all(pair['contacts'] == [] for pair in result['right']['pairs'])
+    assert result['left']['capacity'] == 3 and not result['left']['possibly_truncated']
+
+
+@pytest.mark.parametrize('count,capacity,upstream,truncated', [
+    (0, 3, False, False), (1, 3, True, True), (2, 2, False, True), (5, 2, False, True)])
+def test_newton_contact_truncation(contact_buffer, count, capacity, upstream, truncated):
+    contact_buffer.update(count=count, capacity=capacity, possibly_truncated=upstream)
+    contact_buffer['forces'] = np.asarray(contact_buffer['forces'])[:, :3]
+    result = read_newton_contacts(**contact_buffer)['left']
+    assert result['possibly_truncated'] is truncated
+    assert len(result['pairs'][0]['contacts']) == min(count, capacity)
+
+
+@pytest.mark.parametrize('overrides,error', [
+    ({'count': -1}, 'negative'), ({'capacity': -1}, 'negative'),
+    ({'points': [[1, 2, 3]]}, 'capacity'), ({'shape0': [-1, 0]}, 'out of range'),
+    ({'shape1': [0, 3]}, 'out of range'), ({'shape0': [1., 0.]}, 'integer'),
+    ({'forces': [[0, 0], [0, 0]]}, 'dimensions')])
+def test_newton_contacts_reject_invalid_buffers(contact_buffer, overrides, error):
+    with pytest.raises(ValueError, match=error):
+        read_newton_contacts(**{**contact_buffer, **overrides})
+
+
+def test_read_contacts_with_zero_active_contacts(monkeypatch):
+    manager = SimpleNamespace(get_contacts=lambda: None)
+    monkeypatch.setitem(sys.modules, 'isaaclab_newton.physics', SimpleNamespace(NewtonManager=manager))
+    slots = MagicMock()
+    slots.__getitem__.return_value.numpy.side_effect = TypeError(
+        "int() argument must be a string, a bytes-like object or a real number, not 'array'")
+    zero = SimpleNamespace(numpy=lambda: np.array([0], dtype=np.int32))
+    sampler = GraspDiagnostics.__new__(GraspDiagnostics)
+    sampler.contacts = SimpleNamespace(rigid_contact_count=zero, rigid_contact_max=4,
+                                       rigid_contact_shape0=slots, rigid_contact_shape1=slots,
+                                       rigid_contact_normal=slots, force=slots)
+    data = SimpleNamespace(contact=SimpleNamespace(pos=slots, dist=slots), nefc=zero, njmax=4)
+    sampler.solver = SimpleNamespace(mjw_data=data, update_contacts=lambda buf, state: None)
+    sampler.state = lambda: None
+    sampler.env_id = 0
+    sampler.shape_body = [1, 3, 8]
+    sampler.finger_bodies = {'left': 1, 'right': 3}
+    sampler.filter_bodies = [8]
+
+    result = sampler._read_contacts()
+    for finger in sampler.finger_bodies:
+        assert result[finger]['status'] == 'ok'
+        assert [pair['contacts'] for pair in result[finger]['pairs']] == [[]]
+    slots.__getitem__.assert_not_called()
 
 
 def box_finger():
@@ -115,7 +152,6 @@ def test_corner_proximity_is_explicitly_conservative_and_invalid_data_is_rejecte
 
 
 def test_live_cloth_sampler_uses_current_particles_and_reports_missing_view():
-    from src.evaluation.grasp_diagnostics import GraspDiagnostics
     poses, hulls = proximity_fixture()
     sampler = GraspDiagnostics.__new__(GraspDiagnostics)
     sampler.env_id = 0
@@ -138,8 +174,33 @@ def test_live_cloth_sampler_uses_current_particles_and_reports_missing_view():
                                'joint_vel_target', 'applied_torque')})
     sampler.env = SimpleNamespace(robot=SimpleNamespace(
         data=data, joint_names=[], body_names=body_names), scene_object_keys={'dynamic': {}})
-    sampler.fingers, sampler.failures, sampler.views = body_names, {}, {}
+    sampler.fingers, sampler.failures, sampler.finger_bodies = body_names, {}, {}
     for reset in (True, False):
         assert sampler.sample(reset=reset)['cloth_proximity']['tshirt']['left']['rest_candidates']['both'] == 0
     del sampler.cloth_entries['tshirt']['view']
     assert sampler._sample_cloth(world_poses)['tshirt']['status'] == 'unavailable'
+
+
+def test_deformable_cloth_sampler_reads_selected_world_live_nodes():
+    poses, hulls = proximity_fixture()
+    sampler = GraspDiagnostics.__new__(GraspDiagnostics)
+    sampler.env_id = 1
+    sampler.cloth_geometry_error = None
+    points = np.array([[[1., 1, 1]], [[0., 0, 0]]])
+    body = SimpleNamespace(data=SimpleNamespace(nodal_pos_w=SimpleNamespace(torch=points)))
+    sampler.env = SimpleNamespace(scene={'cloth_asset': body})
+    sampler.cloth_entries = {'towel': {'key': 'cloth_asset'}}
+    sampler.cloth_settings = {'towel': {'rest_offset_m': .003, 'contact_offset_m': .006}}
+    world_poses = {}
+    sampler.cloth_hulls = {}
+    for side in ('left', 'right'):
+        for key in poses:
+            name = f'astribot_gripper_{side}_Link_{key}'
+            world_poses[name] = poses[key]
+            sampler.cloth_hulls[name] = hulls[key]
+    def both():
+        result = sampler._sample_cloth(world_poses)['towel']
+        return [result[side]['rest_candidates']['both'] for side in ('left', 'right')]
+    assert both() == [1, 1]
+    points[1] = [1, 1, 1]
+    assert both() == [0, 0]

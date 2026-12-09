@@ -1,24 +1,70 @@
 {
   "name": "blue_mouse_pad",
   "source": {
-    "path": "/home/zihengkang/assets/blue_mouse_pad.glb",
-    "sha256": "5e94601fb62a9c0d75f3d0562d90dba595fcfa6350c4be4666cae78f2228d31d"
+    "path": "blue_mouse_pad.glb",
+    "sha256": "09a6f5e684ee746ca72942fbff8c8fde23c64644aa9e6286ec36fccb0cd64136"
   },
   "source_transform": {
-    "scale": [1, 1, 1],
-    "quaternion_wxyz": [0.7071067811865476, 0.7071067811865476, 0, 0]
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
   },
-  "geometry": {"meters_per_unit": 1},
-  "physics": {"body_type": "kinematic", "collision": "triangle_mesh", "friction": 0.8, "restitution": 0},
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "kinematic",
+    "collision": "triangle_mesh",
+    "friction": 0.8,
+    "restitution": 0
+  },
   "surfaces": {
     "top": {
       "geometry_node": "MousePad_LaminatedDisc",
-      "position": [0, 0, 0.00325],
-      "quaternion_wxyz": [1, 0, 0, 0],
-      "normal": [0, 0, 1],
-      "long_direction": [1, 0, 0],
-      "short_direction": [0, 1, 0],
-      "usable_bounds": {"min": [-0.35, -0.35], "max": [0.35, 0.35]}
+      "position": [
+        0.0,
+        0.0,
+        0.00069875
+      ],
+      "quaternion_wxyz": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "long_direction": [
+        1,
+        0,
+        0
+      ],
+      "short_direction": [
+        0,
+        1,
+        0
+      ],
+      "usable_bounds": {
+        "min": [
+          -0.07525,
+          -0.07525
+        ],
+        "max": [
+          0.07525,
+          0.07525
+        ]
+      }
     }
   }
 }

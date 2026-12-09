@@ -12,7 +12,7 @@ from src.simulation_config.robot_placement import resolve_robot_placement
 from src.simulation_config.robot_profile import default_robot_profile
 from .prepare import DT, FINGERS, sha, write_json
 from .towel import centered_table_pose
-from .trajectory import ARM, PAD_LOCAL, WRIST, rot, smooth
+from .trajectory import ARM, ARM_SPEED_LIMITS, TORSO_SPEED_LIMIT, PAD_LOCAL, WRIST, rot, smooth
 
 TORSO = [f"astribot_torso_joint_{i}" for i in range(1, 5)]
 
@@ -99,8 +99,9 @@ def plan_towel(out):
     for prim in stage.Traverse():
         if prim.GetName() in moving and prim.IsA(UsdPhysics.RevoluteJoint):
             limits[prim.GetName()] = np.deg2rad([prim.GetAttribute(k).Get() for k in
-                ("physics:lowerLimit", "physics:upperLimit", "physxJoint:maxJointVelocity")])
-    low, high, vmax = np.array([limits[j] for j in moving]).T
+                ("physics:lowerLimit", "physics:upperLimit")])
+    low, high = np.array([limits[j] for j in moving]).T
+    vmax = np.r_[np.full(len(TORSO), TORSO_SPEED_LIMIT), ARM_SPEED_LIMITS]
     # Leave a small margin for the native float32 articulation limit check.
     low += .003
     high -= .003

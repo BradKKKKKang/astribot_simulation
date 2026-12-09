@@ -1,13 +1,22 @@
 """Resolve a published USD asset generation before starting the physics engine."""
+from __future__ import annotations
+
 import json
 import hashlib
 from functools import lru_cache
+import os
 from pathlib import Path
 import re
+from typing import Optional
 
-USD_ROOT = Path('/home/zihengkang/assets/usd')
-ASSET_PRESETS = ('newton_vbd', 'physx_xpbd')
-PRESETS = (*ASSET_PRESETS, 'newton_agipc')
+ASSETS_ROOT = Path(os.environ.get('ASTRIBOT_ASSETS_ROOT', '/home/zihengkang/assets')).expanduser()
+USD_ROOT = Path(
+    os.environ.get('ASTRIBOT_USD_ROOT') or os.environ.get('USD_ROOT') or (ASSETS_ROOT / 'usd')
+).expanduser()
+DEFAULT_PHYSICS_PRESET = 'newton'
+ASSET_PRESETS = ('newton',)
+IPC_PRESETS = ('newton_agipc', 'newton_stiffgipc')
+PRESETS = (*ASSET_PRESETS, 'newton_vbd', *IPC_PRESETS)
 
 
 def identifier(value):
@@ -21,12 +30,57 @@ def _manifest(path, modified):
     value = json.loads(path.read_text())
     if value['schema_version'] != 1:
         raise ValueError('unsupported USD asset manifest')
-    return value['assets']
+    return value
+
+
+def manifest_document(root=None) -> tuple[Path, dict]:
+    """Pin all artifact lookups to the generation containing the opened manifest."""
+    path = (Path(root or USD_ROOT) / 'manifest.json').resolve(strict=True)
+    return path.parent, _manifest(path, path.stat().st_mtime_ns)
 
 
 def catalog(root=None):
-    path = ((root or USD_ROOT) / 'manifest.json').resolve(strict=True)
-    return path.parent, _manifest(path, path.stat().st_mtime_ns)
+    directory, document = manifest_document(root)
+    return directory, document['assets']
+
+
+def web_glb_path(asset_id, root=None) -> Optional[Path]:
+    directory, assets = catalog(root)
+    entry = assets.get(identifier(asset_id), {}).get('web_glb')
+    return checked_path(directory, entry) if entry else None
+
+
+def robot_web_glb_path(root=None) -> Optional[Path]:
+    directory, document = manifest_document(root)
+    entry = document.get('robot_layers', {}).get('astribot_s1_web')
+    return checked_path(directory, entry) if entry else None
+
+
+def catalog_summary(root=None, *, config_assets_dir=None) -> dict:
+    """Describe the published visuals and the default variant's VBD settings."""
+    directory, document = manifest_document(root)
+    profiles = Path(config_assets_dir or Path(__file__).resolve().parents[2] / 'config/assets')
+
+    def artifact(entry):
+        return {key: entry[key] for key in ('path', 'sha256')} if entry else None
+
+    assets = {}
+    for name, asset in document['assets'].items():
+        profile = profiles / (identifier(asset.get('base_asset', name)) + '.json')
+        config = json.loads(profile.read_text()) if profile.is_file() else {}
+        variant = asset['default_variant']
+        presets = asset['physics'].get(variant, {})
+        material = presets.get('newton', presets.get('newton_vbd', {})).get('material', {})
+        vbd_params = {k: v for k, v in material.items() if k.startswith('vbd_')} if asset['kind'] != 'none' else {}
+        assets[name] = {
+            'id': name, 'label': config.get('label') or config.get('name') or name,
+            'body_type': asset['body_type'], 'kind': asset['kind'], 'default_variant': variant,
+            'bounds_m': asset.get('bounds_m'), 'support_vertices_m': asset.get('support_vertices_m', []),
+            'surfaces': asset.get('surfaces', {}), 'web_glb': artifact(asset.get('web_glb')),
+            'vbd_params': vbd_params,
+        }
+    return {'usd_root': str(directory), 'assets': assets,
+            'robot_web_glb': artifact(document.get('robot_layers', {}).get('astribot_s1_web'))}
 
 
 def newton_s1_layer(specs):
@@ -53,6 +107,8 @@ def checked_path(directory, artifact):
 
 
 def select_asset(catalogue, request, preset, scale):
+    if preset not in PRESETS:
+        raise ValueError(f'unknown physics preset {preset}')
     directory, assets = catalogue
     name = identifier(request['id'])
     if name not in assets:
@@ -64,21 +120,26 @@ def select_asset(catalogue, request, preset, scale):
             raise ValueError(f'{name}: bake geometry.sizes for scale {scale} before launch')
         a = sized
     variant = identifier(request.get('variant', a['default_variant']))
-    if a['kind'] == 'cable' and preset == 'physx_xpbd':
-        raise ValueError(f'{name}: Isaac Lab CableObject requires newton_vbd')
-    if preset == 'newton_agipc' and a['kind'] not in ('none', 'surface'):
-        raise ValueError(f'{name}: AGIPC requires triangular cloth surfaces')
+    if preset in IPC_PRESETS and a['kind'] not in ('none', 'surface'):
+        raise ValueError(f'{name}: {preset} requires triangular cloth surfaces')
+    profile = a.get('stiffgipc', {}).get(variant)
+    if preset == 'newton_stiffgipc' and a['kind'] == 'surface':
+        from .deformable_geometry import validate_stiffgipc_profile
+        if profile is None:
+            raise ValueError(f'{name}: missing StiffGIPC profile for {variant}')
+        validate_stiffgipc_profile(profile)
     try:
-        phys = a['physics'][variant]['newton_vbd' if preset == 'newton_agipc' else preset]
+        phys = a['physics'][variant]['newton']
     except KeyError:
-        raise ValueError(f'{name}: missing built physics variant {variant} for {preset}') from None
+        raise ValueError(f'{name}: missing built newton physics layer for variant {variant}') from None
     path = checked_path(directory, phys)
     geom = checked_path(directory, a['geometry'])
     return {'name': a['id'], 'variant': variant, 'preset': preset, 'usd_path': str(path),
             'sha256': phys['sha256'], 'geometry_sha256': a['geometry']['sha256'],
             'source': a['source'], 'physics': {**(phys['material'] if a['kind'] == 'none' else {}), 'body_type': a['body_type']},
             'surfaces': a.get('surfaces', {}), 'kind': a['kind'],
-            'geometry_path': str(geom), 'material_config': phys.get('material', {})}
+            'geometry_path': str(geom), 'material_config': phys.get('material', {}),
+            **({'stiffgipc': profile} if preset == 'newton_stiffgipc' and profile is not None else {})}
 
 def support_vertices(asset):
     import numpy as np

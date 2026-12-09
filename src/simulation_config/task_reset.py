@@ -67,7 +67,7 @@ def validate_task_reset(scene, reset):
     sample_counts = set()
     for name in names:
         obj = scene.get('objects', {}).get(name, {})
-        if obj.get('asset', {}).get('physics', {}).get('body_type') not in ('dynamic', 'deformable', 'cloth', 'cable'):
+        if obj.get('asset', {}).get('physics', {}).get('body_type') not in ('dynamic', 'articulation', 'deformable', 'cloth', 'cable'):
             raise ValueError('task.reset objects must be dynamic or deformable scene assets')
         if obj.get('placement', {}).get('frame') != surface or obj['placement'].get('grounding') != 'geometry_min':
             raise ValueError('task.reset objects must use geometry_min on the selected surface')

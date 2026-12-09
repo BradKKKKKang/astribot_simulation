@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 from .measure import Recorder
-from .prepare import DT, SETTLE_STEPS, SUBSTEPS, sha, write_json
+from .prepare import DEMO_BACKENDS, DT, SETTLE_STEPS, SUBSTEPS, sha, write_json
 
 
 def compare(out):
@@ -18,9 +18,9 @@ def compare(out):
     meta = json.loads((out / "asset.json").read_text())
     name = meta.get("asset_name", "white_cloth")
     runs = {}
-    for backend in ("physx", "vbd"):
+    for backend in DEMO_BACKENDS:
         results = {}
-        physics_digest = sha(out / f"{name}_{backend}.usda")
+        physics_digest = sha(out / f"{name}_vbd.usda")
         for mode in ("settle", "empty", "trial", "shake"):
             case = out / backend / mode
             status = json.loads((case / "status.json").read_text())
@@ -65,7 +65,7 @@ def compare(out):
 
 
 def comparison_video(out, phases):
-    videos = [cv2.VideoCapture(str(out / b / "shake/demo.mp4")) for b in ("physx", "vbd")]
+    videos = [cv2.VideoCapture(str(out / b / "shake/demo.mp4")) for b in DEMO_BACKENDS]
     target = out / "comparison.mp4"
     writer = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"mp4v"), 20., (1600, 636))
     try:
@@ -75,7 +75,8 @@ def comparison_video(out, phases):
         activity = [0., 0.]
         for step in range(0, len(phases), 5):
             tiles = []
-            for j, (video, label) in enumerate(zip(videos, ("PhysX surface XPBD FEM", "Newton VBD"))):
+            for j, (video, backend) in enumerate(zip(videos, DEMO_BACKENDS)):
+                label = f"Newton {backend.upper()}"
                 ok, frame = video.read()
                 if not ok or frame.shape != (600, 800, 3):
                     raise ValueError(f"Missing {label} camera frame at step {step + 1}")

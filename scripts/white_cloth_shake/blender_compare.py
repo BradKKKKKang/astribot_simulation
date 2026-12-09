@@ -8,7 +8,7 @@ import numpy as np
 
 from .prepare import DT, sha, write_json
 
-LABELS = {"physx": "PhysX XPBD", "vbd": "Newton VBD", "agipc": "Newton AGIPC"}
+LABELS = {"vbd": "Newton VBD", "agipc": "Newton AGIPC"}
 
 
 def export_robot(out):
@@ -17,9 +17,7 @@ def export_robot(out):
     from src.simulation_config.robot_profile import default_robot_profile
 
     profile = default_robot_profile()
-    motion = out / "physx/shake/motion.npz"
-    if not motion.is_file():
-        motion = out / "vbd/shake/motion.npz"
+    motion = out / "vbd/shake/motion.npz"
     with np.load(motion) as cache:
         return export_robot_glb(
             Usd.Stage.Open(str(profile.model_path)),

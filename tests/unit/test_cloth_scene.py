@@ -148,8 +148,7 @@ def test_initialization_releases_before_settling_and_on_error(monkeypatch,fail_t
   robot=SimpleNamespace(data=SimpleNamespace(default_joint_pos=SimpleNamespace(torch=0),default_joint_vel=SimpleNamespace(torch=0)),
     write_joint_state_to_sim=lambda *a:None,set_joint_position_target=lambda *a:None),
   scene=Scene(pen=object()),
-  sim=SimpleNamespace(step=tick,forward=lambda:None,
-    physics_sim_view=SimpleNamespace(update_articulations_kinematic=lambda:None)))
+  sim=SimpleNamespace(step=tick,forward=lambda:None))
  if fail_tick:
   with pytest.raises(RuntimeError,match='physics failed'):ns['_restore_initial_state'](env)
  else:

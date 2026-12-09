@@ -108,7 +108,7 @@ def setup(out, motion):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("out", type=Path)
-    parser.add_argument("backend", choices=("physx", "vbd", "agipc", "stiffgipc"))
+    parser.add_argument("backend", choices=("vbd", "agipc", "stiffgipc"))
     parser.add_argument("--preview", type=int, help="render one measured frame to PNG")
     parser.add_argument("--cpu", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])

@@ -92,6 +92,40 @@ def is_valid_run_dir_name(value):
     return RUN_DIR_PATTERN.fullmatch(value) is not None
 
 
+def model_from_run_dir_name(run_dir_name):
+    if not is_valid_run_dir_name(run_dir_name):
+        return None
+    match = RUN_DIR_PATTERN.fullmatch(run_dir_name)
+    return match.group('model') if match is not None else None
+
+
+def resolve_member_output_root(root, *, run_dir_name=None, experiment_model=None):
+    path = Path(root)
+    run_model = model_from_run_dir_name(run_dir_name)
+    if not run_model:
+        return path
+    parts = list(path.parts)
+    eval_index = None
+    for idx in range(len(parts) - 1, -1, -1):
+        if parts[idx] == 'evaluation':
+            eval_index = idx
+            break
+    if eval_index is None:
+        return path
+    tail = parts[eval_index + 1:]
+    if len(tail) != 3:
+        return path
+    _task, policy, layout = tail
+    if policy == 'batch' or not layout.isdigit():
+        return path
+    if experiment_model and policy != sanitize_model_name(experiment_model):
+        return path
+    if policy == run_model:
+        return path
+    parts[eval_index + 2] = run_model
+    return Path(*parts)
+
+
 def next_run_index(model, roots):
     model = sanitize_model_name(model)
     pattern = re.compile(rf'^{re.escape(model)}_\d{{8}}_\d{{6}}_(\d+)$')

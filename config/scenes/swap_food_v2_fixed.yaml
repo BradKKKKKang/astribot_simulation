@@ -6,7 +6,6 @@ overrides:
       asset:
         id: pink_plate
       roles: [container]
-      scale: [0.201, 0.201, 0.201]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -15,7 +14,6 @@ overrides:
       asset:
         id: hamburger
       roles: [handled_object]
-      scale: [0.108, 0.108, 0.108]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -24,7 +22,6 @@ overrides:
       asset:
         id: donut
       roles: [handled_object]
-      scale: [0.124, 0.124, 0.124]
       placement:
         frame: table.tabletop
         grounding: geometry_min

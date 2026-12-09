@@ -1,14 +1,14 @@
 {
   "name": "wooden_foundation_cube",
   "source": {
-    "path": "/home/zihengkang/assets/wooden_foundation_cube.glb",
-    "sha256": "d226a0dcdbd885a04c7c05247f6baa274576ae718814ce909782c7f2e07e1a24"
+    "path": "wooden_foundation_cube.glb",
+    "sha256": "78f01158e83a75893586d3844353d6ed2cfde2dadd34e805970a8d90e2d4c2ba"
   },
   "source_transform": {
     "scale": [
-      0.091,
-      0.091,
-      0.091
+      1,
+      1,
+      1
     ],
     "quaternion_wxyz": [
       0.7071067811865476,

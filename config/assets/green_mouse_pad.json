@@ -1,24 +1,70 @@
 {
   "name": "green_mouse_pad",
   "source": {
-    "path": "/home/zihengkang/assets/green_mouse_pad.glb",
-    "sha256": "391371ea334c8e646ef5803dd4fc16d09907bcab3ffe3214dae883abdf08cbd9"
+    "path": "green_mouse_pad.glb",
+    "sha256": "a7da2d0686792018e632158a733d01b1eefaa6fe3d0b58235d3638804b294193"
   },
   "source_transform": {
-    "scale": [1, 1, 1],
-    "quaternion_wxyz": [0.7071067811865476, 0.7071067811865476, 0, 0]
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
   },
-  "geometry": {"meters_per_unit": 1},
-  "physics": {"body_type": "kinematic", "collision": "triangle_mesh", "friction": 0.8, "restitution": 0},
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "physics": {
+    "body_type": "kinematic",
+    "collision": "triangle_mesh",
+    "friction": 0.8,
+    "restitution": 0
+  },
   "surfaces": {
     "top": {
       "geometry_node": "Round_Mouse_Pad",
-      "position": [0, 0, 0.0039],
-      "quaternion_wxyz": [1, 0, 0, 0],
-      "normal": [0, 0, 1],
-      "long_direction": [1, 0, 0],
-      "short_direction": [0, 1, 0],
-      "usable_bounds": {"min": [-0.35, -0.35], "max": [0.35, 0.35]}
+      "position": [
+        0.0,
+        0.0,
+        0.0008385
+      ],
+      "quaternion_wxyz": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "long_direction": [
+        1,
+        0,
+        0
+      ],
+      "short_direction": [
+        0,
+        1,
+        0
+      ],
+      "usable_bounds": {
+        "min": [
+          -0.07525,
+          -0.07525
+        ],
+        "max": [
+          0.07525,
+          0.07525
+        ]
+      }
     }
   }
 }

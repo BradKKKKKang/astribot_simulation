@@ -2,7 +2,7 @@
 import copy
 from functools import partial
 
-from .managed import ManagedEvaluation, ProtocolError
+from .managed import INTERACTIVE_SCENE_OPS, ManagedEvaluation, ProtocolError
 
 
 class MemberView:
@@ -67,6 +67,8 @@ class ManagedWave(ManagedEvaluation):
 
     def _validate_operation(self, request):
         op, payload = request['op'], request.get('payload', {})
+        if op in INTERACTIVE_SCENE_OPS:
+            raise ProtocolError('invalid_request', 'interactive scene ops require single environment')
         wave, step = request['wave_id'], request['wave_step_id']
         if not isinstance(payload, dict):
             raise ProtocolError('invalid_request', 'payload must be an object')

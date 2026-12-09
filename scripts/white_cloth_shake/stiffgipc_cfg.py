@@ -1,13 +1,12 @@
-"""StiffGIPC material for the single-world dry towel benchmark."""
-
-from dataclasses import MISSING
-
+"""Configuration for the prepared right-arm benchmark."""
 from isaaclab.utils import configclass
-from isaaclab_newton.physics.newton_manager_cfg import NewtonSolverCfg
+from src.stiffgipc.config import StiffGIPCSolverCfg
+from .prepare import FINGERS
 
 
 @configclass
-class StiffGIPCTowelCfg(NewtonSolverCfg):
+class StiffGIPCTowelCfg(StiffGIPCSolverCfg):
     class_type: str = "scripts.white_cloth_shake.stiffgipc:StiffGIPCTowelManager"
-    material: dict = MISSING
     profile: dict | None = None
+    support_suffix: str = "/TabletopContact"
+    pad_names: tuple[str, ...] = FINGERS

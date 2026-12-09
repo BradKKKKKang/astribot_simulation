@@ -1,8 +1,8 @@
 {
   "name": "donut",
   "source": {
-    "path": "/home/zihengkang/assets/donut.glb",
-    "sha256": "130010804fa85c97f8c799aa8088672912afc6ad88dd75af91f5863fb8226fca"
+    "path": "donut.glb",
+    "sha256": "9fa8b03507ca8a6b288f04941ad667137cc1aff727815215897f574cc9e4abf6"
   },
   "source_transform": {
     "scale": [
@@ -22,7 +22,12 @@
   },
   "physics": {
     "body_type": "dynamic",
-    "collision": "convex_hull",
+    "collision": "convex_decomposition",
+    "convex_decomposition": {
+      "threshold": 0.05,
+      "max_convex_hull": 8,
+      "preprocess_resolution": 64
+    },
     "mass": 0.065,
     "friction": 0.65,
     "restitution": 0

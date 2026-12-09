@@ -3,10 +3,17 @@
 The dry navy towel asset has 0.50 m² of material, 320 g/m² areal density and
 2 mm thickness. Its mass is 160 g. The dedicated StiffGIPC profile in
 [the asset](../config/assets/navy_towel.json) controls the wheel's membrane and
-bending moduli, strain parameter, barrier, time step, contact coefficients
-and stopping tolerances. The three friction values describe contact pairs.
-The native per-body coefficient of the opposing surface is the squared pair
-coefficient divided by the cloth self coefficient.
+bending moduli, strain parameter, barrier, time step, contact coefficients,
+stopping tolerances (`newton_tol`, `newton_velocity_tol`, `pcg_tol`,
+`energy_rel_tol`), semi-implicit early-exit settings (`semi_implicit_enabled`,
+`semi_implicit_min_iter`, `semi_implicit_beta_tol`), unanchored friction
+(`friction_anchor`) and friction smoothing velocity (`absolute_epsv`). Runtime
+initialization also defaults `STIFF_MAS_FUSE=1` and `STIFF_PCG_CHECK_K=16`
+unless explicitly overridden in the environment, and excludes jaw–tabletop
+rigid pairs while keeping the full 496-vertex jaw collision meshes intact. The
+three friction values describe contact pairs. The native per-body coefficient of
+the opposing surface is the squared pair coefficient divided by the cloth self
+coefficient.
 
 ## Reproduce the GPU study
 
@@ -85,11 +92,26 @@ during jaw opening and one during closing.
 
 | Effective pad / cloth / table friction | Strain rate | Task | Task, appearance and zero caps | Meets both strain targets |
 | --- | ---: | ---: | ---: | ---: |
-| 0.6 / 0.3 / 0.3 (asset baseline) | 10 | 10/10 | 8/10 | 0/10 at the sampled shake frames |
-| 0.3 / 0.3 / 0.3 | 10 | 10/10 | 10/10 | 0/10 at the sampled shake frames |
-| 0.6 / 0.3 / 0.3 | 30 | 10/10 | 10/10 | 1/10 across native steps |
+| 0.6 / 0.3 / 0.3 (original baseline) | 10 | 10/10 | 8/10 | 0/10 at the sampled shake frames |
+| 0.6 / 0.3 / 0.3 (deployed `m8_jaw496`) | 10 | 10/10 | 9/10 | 0/10 at the sampled shake frames |
+| 0.3 / 0.3 / 0.3 (original baseline) | 10 | 10/10 | 10/10 | 0/10 at the sampled shake frames |
+| 0.6 / 0.3 / 0.3 (original baseline) | 30 | 10/10 | 10/10 | 1/10 across native steps |
 
-At 192 g the asset baseline reached the cap twice, on separate +5 mm draws
+With the deployed `m8_jaw496` profile, full 10-draw `p0.6_c0.3_t0.3` replay
+wall time on an RTX 4090 dropped from 480–662 s (mean 585.0 s) to 80.6–126.6 s
+(mean 94.1 s, 6.22× faster), with 10/10 task pass, 0.019–0.435 mm shake slip,
+0.66–1.26% sharp edges, 0.025–0.044 mm corner HF RMS, and 1.66–4.07° phase lag.
+All six draws at the asset's `pcg_tol=1e-5` (including both 192 g `+5 mm` draws
+04 and 08) finished with zero Newton cap hits; only draw 05 (`192 g`, `-5 mm`,
+looser `pcg_tol=1e-4`) hit the 1,000-iteration cap once (step 387). In the
+integrated Isaac Lab `stiffgipc shake` benchmark (1,191 steps, `metrics_interval=1`,
+`--capture`, RTX 4090), combining `m8_jaw496` with per-entry CUDA graph capture
+on the 4-substep MJWarp robot entry reduced `control_loop_wall_s` from 553.1 s
+to 99.5 s (5.56× faster), native solve time from 502.6 s to 90.7 s, and
+non-native overhead from 50.5 s to 8.8 s, while matching the reference robot
+fingertip trajectory to `0.000 mm` max error.
+
+For the earlier unaccelerated baseline, at 192 g the asset reached the cap twice, on separate +5 mm draws
 at 8.84 s and 8.85 s during release. Its shake-phase lag was 2.34–3.73° versus
 17.63° for the archived VBD trajectory. Its full replay wall time ranged from
 480 to 662 s on the RTX 4090 workers. The 3 Hz variant retained the towel

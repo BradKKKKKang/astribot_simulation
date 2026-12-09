@@ -150,15 +150,22 @@ Algorithm reference: [Wang et al., SIGGRAPH 2026](https://doi.org/10.1145/379990
 
 The isolated towel demo can run the StiffGIPC 0.8.5.5 Python wheel as the cloth
 solver inside Isaac Lab's Newton proxy coupler. With the 10 ms dry profile,
-the MJWarp entry takes four 2.5 ms robot steps per control command. StiffGIPC
+the MJWarp entry takes four 2.5 ms robot steps per control command (captured in
+a per-entry CUDA graph after step-0 warmup while keeping native StiffGIPC eager;
+recorded as `stiffgipc.robot_cuda_graph_captured` in `status.json`). StiffGIPC
 uses the measured fingertip poses at the endpoint and handles cloth contacts
-internally. Shell positions return to Isaac Lab directly from the GPU in USD
-vertex order. The 0.8.5.5 wheel exposes velocities through its host getter.
-The free towel is grasped through friction. Both backends use the same folded
-USD and 100 Hz joint targets. In `config/assets/navy_towel.json`, the dry
-material defines mass and thickness. The StiffGIPC-specific dry profile sets
-membrane and bending moduli, strain limiting, solver tolerances, a fixed 1 mm
-barrier distance and effective cloth–pad, cloth–cloth and cloth–table friction.
+internally, excluding jaw–tabletop rigid pairs while keeping the full
+496-vertex jaw collision meshes intact. Shell positions return to Isaac Lab
+directly from the GPU in USD vertex order. The 0.8.5.5 wheel exposes velocities
+through its host getter. The free towel is grasped through friction. Both
+backends use the same folded USD and 100 Hz joint targets. In
+`config/assets/navy_towel.json`, the dry material defines mass and thickness.
+The StiffGIPC-specific dry profile sets membrane and bending moduli, strain
+limiting, solver tolerances (`newton_tol`, `newton_velocity_tol`, `pcg_tol`,
+`energy_rel_tol`), semi-implicit early-exit thresholds, unanchored friction and
+smoothing velocity, a fixed 1 mm barrier distance, and effective cloth–pad,
+cloth–cloth and cloth–table friction; runtime setup defaults `STIFF_MAS_FUSE=1`
+and `STIFF_PCG_CHECK_K=16` unless explicitly overridden.
 The VBD trial and shake use four coupled substeps in a CUDA graph per command.
 The default `--vbd-contact full` preserves the original gripper, wrist and
 tabletop contact discretization. For faster timing runs, `--vbd-contact pads`
@@ -751,11 +758,66 @@ The `item_classification`, `press_button` and `fold_tshirt` evaluation configs u
 the same entrypoint. Initial poses may embed HDF5 command-frame provenance; launch
 uses the saved joint values without reopening the original HDF5 file. Scene assets
 use baked rigid, surface and volume USD layers. Newton also supports cables. Set
-`runtime.simulation.physics_preset` to `newton_vbd`, `newton_agipc` (triangular cloth), or `physx_xpbd`. Cloth resets can
+`runtime.simulation.physics_preset` to `newton` (default), `newton_vbd`, `newton_agipc` (triangular cloth),
+or `newton_stiffgipc` (one S1, one profiled cloth and a fixed tabletop). Cloth resets can
 sample named tabletop regions, hold a central patch, then release and settle before
 returning managed step zero. `runtime.simulation.physics_substeps` subdivides each
 control period without changing Atlas's 0.01 s step or charging reset settling to
 the policy budget. See [Eval scene support](docs/EVAL_SCENE_SUPPORT.md).
+
+The [fixed towel batches](config/experiments/evaluation/flatten_towel_fixed) share ten
+recorded resets and a 12,000-step budget. Choose `pi05_sync-id` for `newton`,
+`pi05_sync-id_newton_vbd` for `newton_vbd` or `pi05_sync-id_stiffgipc` for `newton_stiffgipc`.
+With `newton` or `newton_vbd`, managed evaluation supports four parallel environments (`num_envs=4`).
+Both `newton_stiffgipc` and `newton_agipc` require a single environment. StiffGIPC uses the CUDA 12 native
+library path documented above. Its dry material profile ships in the USD catalog.
+
+To reproduce the hold and two-gripper measurements with the Stage 1 camera calibration,
+run from the repository root in the activated Isaac environment on an isolated ROS domain.
+
+```bash
+export CUDA_VISIBLE_DEVICES=0 ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=175
+samples=$(mktemp -d)
+(
+  set -e
+  for engine in newton newton_vbd newton_stiffgipc; do
+    python -m scripts.flatten_towel_benchmark.hold "$engine" "$samples"
+    python -m scripts.flatten_towel_benchmark.grasp "$engine" "$samples"
+  done
+  python -m scripts.flatten_towel_benchmark.report "$samples"
+)
+```
+
+The [benchmark JSON](outputs/flatten_towel_engines/stage2_hold_benchmark.json) records
+nodal drift, jitter, intersections, tabletop clearance, camera silhouette overlap and timing.
+The [comparison sheet](outputs/flatten_towel_engines/stage2_hold_comparison.jpg) overlays
+the measured final meshes on their reset outlines.
+
+For the 55 s ep00 comparison, stage the episode HDF5 in a container-visible directory.
+In `astribot-dev`, run the extractor and the managed trials from the repository root.
+Each trial requires a new output directory and an unused loopback ROS domain.
+
+```bash
+export CUDA_VISIBLE_DEVICES=0 ROS_LOCALHOST_ONLY=1 REPLAY_TIMEOUT_S=10800 REPLAY_RPC_TIMEOUT_S=300
+root=outputs/flatten_towel_replay
+python -m scripts.joint_align.real_eval_inputs "$root/_staging_hdf5" "$root" towel 0 --seconds 55 --head-video
+domain=176
+for engine in newton newton_vbd newton_stiffgipc; do
+  bash scripts/joint_align/run_real_eval_trial.sh "$root/towel00" baseline "$root/$engine" "$domain" 5500 5500 "$engine" || break
+  domain=$((domain + 1))
+done
+```
+
+The client sends each 100 Hz setpoint through Atlas SDK simulation capture and the
+managed ROS2 service. The recorder samples steps 0, 3 and 7 of every ten steps.
+After extraction, remove the staged copy. From the repository root on a machine with
+OpenCV, SciPy, PyYAML and FFmpeg with libx264, run `python3 -m scripts.flatten_towel_benchmark.overlay`.
+It checks the received commands and returned joint states against the simulator trace
+and uses the Stage 1 tabletop measurements in `outputs/flatten_towel_align`.
+For a tuning run, pass the trial directory relative to the replay root with
+`--newton`, `--newton-vbd` or `--newton-stiffgipc`. Use
+`--catalog /home/zihengkang/assets/usd/manifest.json` to verify the published
+layers against the hashes captured during replay.
 
 Managed Eval renders the RGB cameras only for reset/model-observation snapshots.
 Intermediate physics steps use `render=False`; camera render products remain disabled

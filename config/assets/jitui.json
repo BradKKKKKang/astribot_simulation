@@ -1,7 +1,7 @@
 {
   "name": "jitui",
   "source": {
-    "path": "/home/zihengkang/assets/jitui.glb",
+    "path": "jitui.glb",
     "sha256": "57ebe0ba29c10e23538604b9d860950b9268f35fb8eb77c507f536bcb5f02d01",
     "description": "Final metric pass-6 GLB; preserve embedded node scales, colors and textures."
   },
@@ -18,9 +18,35 @@
       1
     ]
   },
+  "material": {
+    "roughness": 0.72,
+    "clearcoat": 0.0,
+    "vertex_color_matrix": [
+      [
+        0.72,
+        0.02,
+        0.0
+      ],
+      [
+        0.06,
+        0.92,
+        0.02
+      ],
+      [
+        0.035,
+        0.08,
+        0.85
+      ]
+    ]
+  },
   "physics": {
     "body_type": "dynamic",
-    "collision": "convex_hull",
+    "collision": "convex_decomposition",
+    "convex_decomposition": {
+      "threshold": 0.03,
+      "max_convex_hull": 16,
+      "preprocess_resolution": 80
+    },
     "friction": 0.6,
     "restitution": 0,
     "mass": 0.05

@@ -108,22 +108,38 @@ def test_v4_targets_use_simulation_time_and_filter_before_gripper_conversion(env
     env.joint_target_filter = JointTargetFilter(
         config['joint_command_filters'],
         {joint for joints in config['joint_names_list'] for joint in joints})
+    vel0 = [1.5, 20., 10.]
     env.joint_position_command_all = [0., 0., 0.]
-    env.joint_velocity_command_all = [1000., 1000., 1000.]
-    env._apply_control()
-    assert env.robot.targets.count_nonzero() == 0
-    env.real_time_fps = 2.  # Rendering speed must not affect the filter.
-    env.joint_position_command_all = [.4, 80., 50.]
+    env.joint_velocity_command_all = list(vel0)
     env._apply_control()
     env.robot.data.joint_pos = env.robot.targets.clone()
-    def filtered(joint, target):
+    def init_target(joint, vel):
+        return vel * config['joint_command_filters'][joint]['velocity_lookahead_s']
+
+    arm_prev = init_target(env.joint_names_all[0], vel0[0])
+    assert env.get_joint_position(env.joint_names_all[0]) == pytest.approx(arm_prev)
+    for side, v0 in [('left', vel0[1]), ('right', vel0[2])]:
+        g0 = init_target(f'astribot_gripper_{side}_joint_L1', v0)
+        for suffix in SIGNS:
+            assert env.get_joint_position(f'astribot_gripper_{side}_joint_{suffix}') == pytest.approx(g0)
+
+    env.real_time_fps = 2.  # Rendering speed must not affect the filter.
+    env.joint_position_command_all = [.4, 80., 50.]
+    env.joint_velocity_command_all = [0., 0., 0.]
+    env._apply_control()
+    env.robot.data.joint_pos = env.robot.targets.clone()
+    def filtered(joint, prev, target):
         tau = config['joint_command_filters'][joint]['time_constant_s']
-        return target if tau == 0. else target * (1 - math.exp(-.01 / tau))
+        if tau == 0.:
+            return target
+        alpha = 1. - math.exp(-.01 / tau)
+        return prev + alpha * (target - prev)
 
     assert env.get_joint_position(env.joint_names_all[0]) == pytest.approx(
-        filtered(env.joint_names_all[0], .4))
-    for side, target in [('left', 80.), ('right', 50.)]:
-        percent = filtered(f'astribot_gripper_{side}_joint_L1', target)
+        filtered(env.joint_names_all[0], arm_prev, .4))
+    for side, v0, target in [('left', vel0[1], 80.), ('right', vel0[2], 50.)]:
+        prev = init_target(f'astribot_gripper_{side}_joint_L1', v0)
+        percent = filtered(f'astribot_gripper_{side}_joint_L1', prev, target)
         for suffix in SIGNS:
             assert env.get_joint_position(f'astribot_gripper_{side}_joint_{suffix}') == pytest.approx(percent)
 
@@ -311,3 +327,36 @@ def test_parallel_linkage_predictive_tracking_keeps_fingertips_parallel_and_mult
     # Overshoot on R1 is clamped exactly to +100% target
     assert row[idx['astribot_gripper_right_joint_R11']].item() == pytest.approx(-100.0 * scale)
     assert row[idx['astribot_gripper_right_joint_R2']].item() == pytest.approx(+100.0 * scale)
+
+
+def test_clamp_dynamic_body_velocities_caps_lin_ang_and_nonfinite(env):
+    written = []
+    vel = torch.tensor([
+        [1.0, 0.0, 0.0, 5.0, 0.0, 0.0],
+        [0.0, 2.0, 0.0, 0.0, 10.0, 0.0],
+    ], dtype=torch.float32)
+    body = SimpleNamespace(
+        data=SimpleNamespace(root_link_vel_w=SimpleNamespace(torch=vel)),
+        write_root_velocity_to_sim=lambda v: written.append(v.clone()),
+    )
+    env.scene = {'scene_object_pen': body}
+    env.scene_object_keys = {'dynamic': {'pen': 'scene_object_pen'}}
+
+    # Normal velocities remain untouched (no sim write).
+    env._clamp_dynamic_body_velocities()
+    assert written == []
+
+    # Excessive linear & angular speeds + NaN get clamped/zeroed in one write.
+    body.data.root_link_vel_w.torch = torch.tensor([
+        [6.0, 8.0, 0.0, 60.0, 80.0, 0.0],
+        [float('nan'), 1.0, 0.0, 0.0, 0.0, 1.0],
+    ], dtype=torch.float32)
+    env._clamp_dynamic_body_velocities()
+    assert len(written) == 1
+    out = written[0]
+    assert torch.isfinite(out).all()
+    assert torch.linalg.norm(out[0, :3]).item() == pytest.approx(env._MAX_DYNAMIC_LINEAR_VEL, rel=1e-5)
+    assert torch.linalg.norm(out[0, 3:6]).item() == pytest.approx(env._MAX_DYNAMIC_ANGULAR_VEL, rel=1e-5)
+    # Direction preserved for row 0 (3:4 ratio).
+    assert out[0, 0].item() / out[0, 1].item() == pytest.approx(6.0 / 8.0, rel=1e-5)
+    assert out[1, 0].item() == pytest.approx(0.0)

@@ -153,10 +153,12 @@ class MultiRobotRosInterface(object):
         )
         return response
 
-    def publish_sdk_camera_image(self, camera_name, rgb, header):
+    def sdk_camera_subscribed(self, camera_name):
         publisher = self.camera_compressed_ros_pub.get(camera_name)
-        if (not self.sdk_camera_streaming or publisher is None
-                or publisher.get_subscription_count() == 0):
+        return self.sdk_camera_streaming and publisher is not None and publisher.get_subscription_count() > 0
+
+    def publish_sdk_camera_image(self, camera_name, rgb, header):
+        if not self.sdk_camera_subscribed(camera_name):
             return
         # SDK callbacks decode JPEG to BGR. Convert RGB before OpenCV encoding.
         import cv2
@@ -185,11 +187,9 @@ class MultiRobotRosInterface(object):
 
     def publish_sdk_camera_jpeg(self, camera_name, jpeg, header):
         """Publish already-encoded RGB without re-encoding a model snapshot."""
-        publisher = self.camera_compressed_ros_pub.get(camera_name)
         # A deactivate request may arrive while the snapshot is being encoded.
-        if (self.sdk_camera_streaming and publisher is not None
-                and publisher.get_subscription_count() > 0):
-            publisher.publish(CompressedImage(
+        if self.sdk_camera_subscribed(camera_name):
+            self.camera_compressed_ros_pub[camera_name].publish(CompressedImage(
                 header=header, format='jpeg', data=jpeg,
             ))
            

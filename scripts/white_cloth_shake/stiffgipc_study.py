@@ -14,6 +14,7 @@ import numpy as np
 
 from .prepare import DT, ROOT, sha, write_json
 from .stiffgipc_material import (
+    configure_native_runtime,
     dry_profile,
     load_table,
     mesh_load_lock,
@@ -214,9 +215,14 @@ def replay(out, inputs, boundary, spec):
     try:
         with TemporaryDirectory(prefix="stiff-towel-") as tmp:
             (Path(tmp) / "scene").symlink_to(files("stiff_physics").joinpath("data", "scene"))
+            configure_native_runtime()
             cfg = Config(assets_dir=tmp + "/", **values)
             for k, v in values.items():
-                np.testing.assert_allclose(getattr(cfg.native, k), v, rtol=1e-7, atol=1e-12)
+                actual = getattr(cfg.native, k)
+                if isinstance(v, bool):
+                    assert bool(actual) is v
+                else:
+                    np.testing.assert_allclose(actual, v, rtol=1e-7, atol=1e-12)
             engine = Engine(cfg)
             with mesh_load_lock():
                 joints = []
@@ -235,6 +241,8 @@ def replay(out, inputs, boundary, spec):
                 )
                 for a, c in combinations(range(4), 2):
                     engine.add_collision_exclusion(a, c)
+                for i in (0, 2):
+                    engine.add_collision_exclusion(i, table)
                 for i in (1, 3):
                     engine.add_collision_exclusion(i, table)
                     engine.add_collision_exclusion(i, table + 1)

@@ -98,12 +98,12 @@
       ],
       "max_attempts": 100
     },
-    "settle_steps": 400,
+    "settle_steps": 280,
     "cloth_grasp": {
       "object": "tshirt",
       "point": "center",
       "radius_m": 0.02,
-      "hold_steps": 250
+      "hold_steps": 80
     }
   },
   "success": {

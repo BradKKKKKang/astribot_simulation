@@ -107,8 +107,8 @@ def test_project_navy_towel_dispatch():
     databases = catalog()
     req = {"id": "navy_towel", "variant": "dry"}
     agipc = select_asset(databases, req, "newton_agipc", [1, 1, 1])
-    baseline = select_asset(databases, req, "newton_vbd", [1, 1, 1])
-    assert agipc["usd_path"] == baseline["usd_path"]
+    for preset in ("newton", "newton_vbd"):
+        assert agipc["usd_path"] == select_asset(databases, req, preset, [1, 1, 1])["usd_path"]
     spec = [{"asset": agipc, "name": "towel"}]
     config = physics_config("newton_agipc", spec)
     from src.agipc.config import AGIPCSolverCfg

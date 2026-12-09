@@ -184,8 +184,7 @@ def test_reset_restores_imported_joint_state_and_hold_commands(dataset, monkeypa
         set_joint_position_target=lambda joints: writes.append(joints.clone()))
     env.scene_object_keys, env.task_reset = {'dynamic': {}}, None
     env.scene = SimpleNamespace(write_data_to_sim=lambda: None, update=lambda **kw: None)
-    env.sim = SimpleNamespace(physics_sim_view=SimpleNamespace(update_articulations_kinematic=lambda: None),
-                              forward=lambda: None)
+    env.sim = SimpleNamespace(forward=lambda: None)
     for _ in range(2):
         env.joint_target_filter.apply(filtered_joint, 999., 0., 999., env.dt)
         env._restore_initial_state()

@@ -1,11 +1,13 @@
 """CPU checks for contact-pair mapping, material validation and physical gates."""
 
 import copy
+import os
 
 import numpy as np
 import pytest
 
 from scripts.white_cloth_shake.stiffgipc_material import (
+    configure_native_runtime,
     dry_profile,
     load_table,
     native_material,
@@ -23,6 +25,13 @@ def test_candidate_mapping_and_matrix():
     cfg = native_material(profile, material)
     assert (cfg["dt"], cfg["absolute_dhat"], cfg["strain_rate"]) == (0.01, 0.001, 10)
     assert cfg["cloth_density"] == pytest.approx(160)
+    assert cfg["newton_velocity_tol"] == pytest.approx(0.03)
+    assert cfg["energy_rel_tol"] == pytest.approx(1e-6)
+    assert cfg["semi_implicit_enabled"] is True
+    assert cfg["semi_implicit_min_iter"] == 6
+    assert cfg["semi_implicit_beta_tol"] == pytest.approx(0.002)
+    assert cfg["friction_anchor"] is False
+    assert cfg["absolute_epsv"] == pytest.approx(0.0005)
     schedule = cases()
     assert len(schedule) == len({s["id"] for s in schedule}) == 180
     grids = [s for s in schedule if s["group"].startswith("p")]
@@ -39,6 +48,20 @@ def test_candidate_mapping_and_matrix():
         assert all(np.linalg.norm([s["dx"], s["dy"]]) == pytest.approx(0.005) for s in draws[2:])
 
 
+def test_configure_native_runtime_defaults_and_preserves_overrides(monkeypatch):
+    monkeypatch.delenv("STIFF_MAS_FUSE", raising=False)
+    monkeypatch.delenv("STIFF_PCG_CHECK_K", raising=False)
+    configure_native_runtime()
+    assert os.environ["STIFF_MAS_FUSE"] == "1"
+    assert os.environ["STIFF_PCG_CHECK_K"] == "16"
+
+    monkeypatch.setenv("STIFF_MAS_FUSE", "0")
+    monkeypatch.setenv("STIFF_PCG_CHECK_K", "4")
+    configure_native_runtime()
+    assert os.environ["STIFF_MAS_FUSE"] == "0"
+    assert os.environ["STIFF_PCG_CHECK_K"] == "4"
+
+
 @pytest.mark.parametrize(
     "key,value",
     [
@@ -48,6 +71,14 @@ def test_candidate_mapping_and_matrix():
         ("strain_rate", -1),
         ("pcg_tol", True),
         ("poisson_rate", 0.5),
+        ("newton_velocity_tol", -0.01),
+        ("energy_rel_tol", -1e-6),
+        ("semi_implicit_enabled", 1),
+        ("semi_implicit_min_iter", 0),
+        ("semi_implicit_min_iter", True),
+        ("semi_implicit_beta_tol", 0),
+        ("friction_anchor", "no"),
+        ("absolute_epsv", -1e-4),
     ],
 )
 def test_invalid_profile(key, value):

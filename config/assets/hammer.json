@@ -1,8 +1,8 @@
 {
   "name": "hammer",
   "source": {
-    "path": "/home/zihengkang/assets/hammer.glb",
-    "sha256": "e2d16cee5bc9862e91d4da2e8f192052346a45de7666a69ea5418575996bdc55"
+    "path": "hammer.glb",
+    "sha256": "ca73c284948b4174f45111a48c583c0f42ebb6afd108a990a3cede5246ae0386"
   },
   "source_transform": {
     "scale": [
@@ -22,7 +22,12 @@
   },
   "physics": {
     "body_type": "dynamic",
-    "collision": "sdf",
+    "collision": "convex_decomposition",
+    "convex_decomposition": {
+      "threshold": 0.03,
+      "max_convex_hull": 16,
+      "preprocess_resolution": 80
+    },
     "mass": 0.055,
     "friction": 0.65,
     "restitution": 0

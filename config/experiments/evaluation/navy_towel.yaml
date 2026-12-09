@@ -38,6 +38,6 @@ task:
     settle_steps: 8
   success: {predicates: []}
 runtime:
-  simulation: {physics_preset: physx_xpbd, dt: 0.01, physics_substeps: 4, frame_skip: 1}
+  simulation: {physics_preset: newton, dt: 0.01, physics_substeps: 4, frame_skip: 1}
   evaluation: {episodes: 1, max_steps: 200, seed: 0}
 output: {root: outputs/evaluation/navy_towel}

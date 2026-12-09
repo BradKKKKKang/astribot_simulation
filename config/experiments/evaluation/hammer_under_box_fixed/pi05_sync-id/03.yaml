@@ -9,20 +9,20 @@ scene:
     objects:
       cover_left:
         placement:
-          xy: [0.24157, -0.05669]
-          quaternion_wxyz: [0.733953679, 0.0, 0.0, -0.679199526]
+          xy: [0.21445, -0.04849]
+          quaternion_wxyz: [0.712869613, 0.0, 0.0, -0.701296596]
       cover_right:
         placement:
-          xy: [-0.24055, -0.07784]
-          quaternion_wxyz: [0.751401202, 0.0, 0.0, -0.659845614]
+          xy: [-0.24534, -0.06332]
+          quaternion_wxyz: [0.795599329, 0.0, 0.0, -0.605823165]
       block:
         placement:
-          xy: [-0.0009, 0.11513]
-          quaternion_wxyz: [0.972400667, 0.0, 0.0, -0.233317259]
+          xy: [-0.02264, 0.12078]
+          quaternion_wxyz: [0.973409446, 0.0, 0.0, -0.229072153]
       hammer:
         placement:
-          xy: [0.24118, -0.05667]
-          quaternion_wxyz: [0.523611422, 0.50033258, -0.499667199, -0.475216876]
+          xy: [0.21645, -0.04249]
+          quaternion_wxyz: [0.511401056, 0.487510106, -0.512185412, -0.488332838]
 task:
   ref: ../../../../tasks/hammer_under_box_fixed.yaml
 robot_placement:

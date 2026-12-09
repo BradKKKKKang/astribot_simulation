@@ -1,8 +1,8 @@
 {
   "name": "blue_cylinder",
   "source": {
-    "path": "/home/zihengkang/assets/blue_cylinder.glb",
-    "sha256": "2116f9f064742737578d588fe7fdbf499830a6e6b3e141cdc8110485b8374b69"
+    "path": "blue_cylinder.glb",
+    "sha256": "706a94a6cf058e0c9ceb3c92cf23d92d4fbd75d032db9295e3120ecd7188a50f"
   },
   "source_transform": {
     "scale": [

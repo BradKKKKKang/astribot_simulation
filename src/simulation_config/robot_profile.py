@@ -289,13 +289,17 @@ def build_simulation_config(profile):
         raise ValueError('simulation configuration must be an object')
     def merge(base, overrides, parent_key=None):
         for key, value in overrides.items():
-            allow_optional_grav = (
-                key == 'gravity_compensation_scale'
-                and isinstance(parent_key, str)
+            allow_optional_ctrl = (
+                isinstance(parent_key, str)
                 and parent_key.endswith('_control')
-                and parent_key.startswith(('torso_joint_', 'head_joint_', 'arm_left_joint_', 'arm_right_joint_'))
+                and (
+                    (key == 'gravity_compensation_scale'
+                     and parent_key.startswith(('torso_joint_', 'head_joint_', 'arm_left_joint_', 'arm_right_joint_')))
+                    or (key in ('armature', 'friction')
+                        and parent_key.startswith(('torso_joint_', 'head_joint_', 'arm_left_joint_', 'arm_right_joint_', 'gripper_')))
+                )
             )
-            if key not in base and not allow_optional_grav:
+            if key not in base and not allow_optional_ctrl:
                 raise ValueError(f'unknown simulation override field: {key}')
             if key == 'joint_command_filters':
                 from src.simulation_config.joint_filter import JointTargetFilter

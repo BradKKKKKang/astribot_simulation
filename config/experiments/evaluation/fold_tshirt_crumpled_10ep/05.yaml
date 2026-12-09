@@ -1,0 +1,32 @@
+schema_version: 4
+kind: evaluation
+name: fold_tshirt_crumpled_seed_05
+robot:
+  ref: ../../../robots/astribot_s1.json
+robot_placement:
+  frame: world
+  xy: [0.0, 0.0]
+  yaw: 0.0
+  grounding: geometry_min
+scene:
+  ref: ../../../scenes/fold_tshirt.json
+  overrides:
+    objects:
+      tshirt:
+        placement:
+          frame: table.tabletop
+          xy: [-0.067239, -0.100973]
+          quaternion_wxyz: [1.0, 0.0, 0.0, 0.0]
+          grounding: geometry_min
+          clearance: 0.002100
+          initial_nodal_state:
+            path: initial_states/05.npz
+            sha256: 4648a90f8ff15bc2bf2c9f1762766b3ba8e6e48d2eca75bf3fbcecfa346d43e4
+task:
+  ref: ../../../tasks/fold_tshirt.json
+  overrides:
+    reset: null
+runtime:
+  simulation: {physics_preset: newton, dt: 0.01, physics_substeps: 4, frame_skip: 1}
+  evaluation: {episodes: 1, max_steps: 6500, seed: 5}
+output: {root: outputs/evaluation/fold_tshirt/crumpled_10ep/05}

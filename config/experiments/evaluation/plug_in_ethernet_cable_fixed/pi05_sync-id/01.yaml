@@ -1,0 +1,21 @@
+schema_version: 4
+kind: evaluation
+name: plug_in_ethernet_cable_fixed_pi05_sync_id_01
+robot:
+  ref: ../../../../robots/astribot_s1_fixed_eval.yaml
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/plug_in_ethernet_cable_fixed.yaml
+  overrides:
+    objects:
+      atx_chassis:
+        placement: {xy: [-0.0844, -0.0572]}
+      ethernet_cable:
+        placement: {xy: [0.2111, 0.0600], quaternion_wxyz: [0.1414195878, 0.0, 0.0, -0.9899497463]}
+task:
+  ref: ../../../../tasks/plug_in_ethernet_cable_fixed.yaml
+runtime:
+  simulation: {physics_preset: newton, dt: 0.01, frame_skip: 1}
+  evaluation: {episodes: 1, max_steps: 8000, seed: 0}
+output: {root: outputs/evaluation/plug_in_ethernet_cable_fixed/pi05_sync-id/01}

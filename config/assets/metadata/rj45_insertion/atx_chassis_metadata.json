@@ -1,0 +1,174 @@
+{
+  "coordinate_frame": "Meters, Blender Z-up. GLB coordinates are (x, z, -y).",
+  "chassis_bbox_min_m": [
+    -0.0949999988079071,
+    -0.2200000137090683,
+    0.0
+  ],
+  "chassis_bbox_max_m": [
+    0.0949999988079071,
+    0.2200000137090683,
+    0.3849374055862427
+  ],
+  "chassis_size_m": [
+    0.1899999976158142,
+    0.4400000274181366,
+    0.3849374055862427
+  ],
+  "case_body_size_m": [
+    0.19,
+    0.44,
+    0.38
+  ],
+  "rubber_foot_clearance_m": 0.004937383186910942,
+  "socket_mouth_center_m": [
+    -0.06953642517328262,
+    -0.21103225648403168,
+    0.1252010464668274
+  ],
+  "socket_axes": {
+    "insertion": [
+      0,
+      1,
+      0
+    ],
+    "latch": [
+      1,
+      0,
+      0
+    ],
+    "pin_width": [
+      0,
+      0,
+      1
+    ]
+  },
+  "socket_cavity_mm": {
+    "main": {
+      "x": [
+        -3.5,
+        3.5
+      ],
+      "z": [
+        -6.05,
+        6.05
+      ],
+      "y": [
+        0,
+        15.5
+      ],
+      "width_x": 7,
+      "height_z": 12.1
+    },
+    "neck": {
+      "x": [
+        3.5,
+        5.2
+      ],
+      "z": [
+        -3.25,
+        3.25
+      ],
+      "y": [
+        0,
+        15.5
+      ],
+      "width_x": 1.7,
+      "height_z": 6.5
+    },
+    "release_slot": {
+      "x": [
+        5.2,
+        6.8
+      ],
+      "z": [
+        -2.2,
+        2.2
+      ],
+      "y": [
+        0,
+        6.2
+      ],
+      "width_x": 1.6,
+      "height_z": 4.4
+    },
+    "snap_pocket": {
+      "x": [
+        3.5,
+        7.6
+      ],
+      "z": [
+        -3.25,
+        3.25
+      ],
+      "y": [
+        6.2,
+        11.5
+      ],
+      "width_x": 4.1,
+      "height_z": 6.5,
+      "depth_y": 5.3
+    },
+    "retaining_ledge_y": 6.2,
+    "backstop_y": 15.5,
+    "lead_in": {
+      "y": [
+        0,
+        0.7
+      ],
+      "outward_flare": 0.7,
+      "angle_degrees": 45
+    }
+  },
+  "socket_collider_bbox_min_m": [
+    -0.07513642311096191,
+    -0.21103225648403168,
+    0.11700104922056198
+  ],
+  "socket_collider_bbox_max_m": [
+    -0.060136426240205765,
+    -0.19303224980831146,
+    0.1334010511636734
+  ],
+  "socket_collider_size_mm": [
+    14.99999687075615,
+    18.000006675720215,
+    16.40000194311142
+  ],
+  "validation": {
+    "ATXBodyCollider": {
+      "boundary_edges": 0,
+      "non_manifold_edges": 0,
+      "wire_edges": 0,
+      "inconsistent_edges": 0,
+      "degenerate_tris": 0,
+      "self_intersections": 0,
+      "triangle_count": 504,
+      "min_triangle_area_m2": 1.4128097973298281e-05,
+      "signed_volume_m3": 0.031007144480638654,
+      "finite_coordinates": true,
+      "connected_components": 1,
+      "all_passed": true,
+      "approach_corridor_rays": 48841,
+      "approach_corridor_hits_before_mouth": 0,
+      "socket_footprint_rays": 6794,
+      "socket_footprint_hits": 0,
+      "corridor_clearance_per_side_mm": 0.6
+    },
+    "RJ45SocketCollider": {
+      "boundary_edges": 0,
+      "non_manifold_edges": 0,
+      "wire_edges": 0,
+      "inconsistent_edges": 0,
+      "degenerate_tris": 0,
+      "self_intersections": 0,
+      "triangle_count": 576,
+      "min_triangle_area_m2": 3.499913603377536e-08,
+      "signed_volume_m3": 2.8061149581059235e-06,
+      "finite_coordinates": true,
+      "connected_components": 1,
+      "all_passed": true,
+      "passed_cavity_ray_probes": 74
+    }
+  }
+}

@@ -79,13 +79,14 @@ def test_fixed_real_eval_episodes(task, assets):
             assert xy['cover_left'][1] - xy['cover_right'][1] > .2
             assert np.linalg.norm(xy['hammer'] - xy[covered]) < .025
             cover, hammer = objects[covered], objects['hammer']
-            assert cover['asset']['physics']['collision'] == 'sdf'
+            assert cover['asset']['physics']['collision'] == 'convex_decomposition'
+            assert hammer['asset']['physics']['collision'] == 'convex_decomposition'
             pose = relative_pose(cover['pose_world'], hammer['pose_world'])
             vertices = placement_vertices(hammer['asset'], hammer['scale'])
-            in_cover = (vertices @ rotation_matrix(pose[3:]).T + pose[:3]) / cover['scale']
-            # Bounds just inside the end walls, side walls and roof of the unscaled cover USD.
-            assert np.all(np.abs(in_cover[:, :2]) < [.45, .16])
-            assert in_cover[:, 2].max() < .07
+            in_cover = vertices @ rotation_matrix(pose[3:]).T + pose[:3]
+            # Bounds just inside the end walls, side walls and roof of the metric cover USD.
+            assert np.all(np.abs(in_cover[:, :2]) < [.0945, .0336])
+            assert in_cover[:, 2].max() < .0147
             tabletop = objects['table']['bounds_world']['max'][2]
             assert hammer['bounds_world']['min'][2] == pytest.approx(tabletop + .001)
 

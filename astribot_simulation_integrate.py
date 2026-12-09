@@ -12,6 +12,8 @@
 
 from pathlib import Path
 
+from src.evaluation import SUPPORTED_MANAGED_NUM_ENVS
+
 ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG = ROOT / 'config/experiments/evaluation/penholder.json'
 
@@ -31,7 +33,7 @@ def main(argv=None):
     selection.add_argument('--experiment', help='alias for --config')
     parser.add_argument('--check-config', action='store_true',
                         help='validate configuration on CPU without importing ROS or Isaac')
-    parser.add_argument('--num-envs', type=int, choices=(1, 4), default=1)
+    parser.add_argument('--num-envs', type=int, choices=SUPPORTED_MANAGED_NUM_ENVS, default=1)
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--managed-evaluation', action='store_true',
                         help='pause physics until Atlas acquires an evaluation or Replay lease')
@@ -47,7 +49,7 @@ def main(argv=None):
                         help='frame_index to import with --initial-pose-parquet (default: 0)')
     args = parser.parse_args(argv)
     if args.num_envs > 1 and not args.managed_evaluation:
-        parser.error('--num-envs 4 requires --managed-evaluation')
+        parser.error(f'--num-envs {args.num_envs} requires --managed-evaluation')
     if args.initial_pose_frame is not None and args.initial_pose_parquet is None:
         parser.error('--initial-pose-frame requires --initial-pose-parquet')
     # Resolve/validate the full scene before importing ROS or starting Isaac.
@@ -135,7 +137,14 @@ def main(argv=None):
     factory.install_stop_handlers = install_stop_handlers
     install_stop_handlers()
     viewer = None
+    from contextlib import ExitStack
+    native_runtime = ExitStack()
     try:
+        if args.managed_evaluation and data.get('physics_preset') == 'newton_stiffgipc':
+            from src.stiffgipc import managed_native_directory
+            if camera := data.get('third_person_camera'):
+                camera['output_path'] = str(Path(camera['output_path']).expanduser().resolve())
+            native_runtime.enter_context(managed_native_directory())
         if data['mode'] == 'human' and data['camera_names'] and not args.no_viewer:
             if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
                 raise RuntimeError('camera previews require a graphical desktop; use --headless or --no-viewer')
@@ -189,6 +198,7 @@ def main(argv=None):
         # Kit can terminate the process in close(); finish reporting and ROS first.
         if errors:
             print('Evaluation cleanup errors: ' + '; '.join(errors), flush=True)
+        cleanup(native_runtime.close)
         if factory.astribot_simu_env is not None:
             cleanup(factory.astribot_simu_env.close)
         if errors:

@@ -1,0 +1,6 @@
+ref: initial_poses/real_eval_init_pose_2.yaml
+overrides:
+  name: plug_in_ethernet_cable
+  instruction: 将桌上的蓝色网线插入机箱网口。
+  reset: null
+  success: {predicates: []}

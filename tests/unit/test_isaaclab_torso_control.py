@@ -221,13 +221,24 @@ def test_gripper_parallel_linkage_validation_split_drives_and_signed_limits(monk
     import math
     cls = load_env_class(monkeypatch)
     for bad in (
+        {'armature': -0.01},
         {'parallel_linkage': {'enabled': 'yes'}},
         {'parallel_linkage': {'enabled': True, 'unknown_key': 1.0}},
         {'parallel_linkage': {'enabled': True, 'distal_effort_limit': 0.0}},
+        {'parallel_linkage': {'enabled': True, 'distal_armature': -0.1}},
+        {'parallel_linkage': {'enabled': True, 'secondary_armature': -0.1}},
         {'parallel_linkage': {'enabled': True, 'min_angle_deg': 60.0, 'max_angle_deg': 10.0}},
     ):
         with pytest.raises(ValueError):
             cls._validate_joint_control('gripper_left_control', bad)
+
+    valid = cls._validate_joint_control('gripper_left_control', {
+        'armature': 0.02,
+        'parallel_linkage': {'enabled': True, 'distal_armature': 0.20, 'secondary_armature': 0.12},
+    })
+    assert valid['armature'] == pytest.approx(0.02)
+    assert valid['parallel_linkage']['distal_armature'] == pytest.approx(0.20)
+    assert valid['parallel_linkage']['secondary_armature'] == pytest.approx(0.12)
 
     env = object.__new__(cls)
     env.device = 'cpu'
@@ -267,3 +278,40 @@ def test_gripper_parallel_linkage_validation_split_drives_and_signed_limits(monk
     l11_pos = lim_ids.index(env.joint_name_to_index['astribot_gripper_left_joint_L11'])
     assert lim_val[0, l1_pos].tolist() == pytest.approx([math.radians(-60.5), math.radians(0.5)])
     assert lim_val[0, l11_pos].tolist() == pytest.approx([math.radians(-0.5), math.radians(60.5)])
+
+
+def test_optional_joint_friction_validation_and_runtime_write(monkeypatch):
+    cls = load_env_class(monkeypatch)
+    for bad in ({'friction': -0.1}, {'friction': float('nan')}, {'friction': float('inf')}):
+        with pytest.raises(ValueError):
+            cls._validate_joint_control('torso_joint_4_control', bad)
+
+    valid = cls._validate_joint_control('torso_joint_4_control', {'friction': 24.0, 'armature': 1.6})
+    assert valid['friction'] == pytest.approx(24.0)
+    assert valid['armature'] == pytest.approx(1.6)
+    assert cls._validate_joint_control('head_joint_1_control', {'friction': 0.0})['friction'] == 0.0
+
+    env = object.__new__(cls)
+    env.device = 'cpu'
+    env.joint_name_to_index = {'astribot_torso_joint_4': 3, 'astribot_head_joint_1': 20}
+    writes = []
+    env.robot = SimpleNamespace()
+    for method in ('write_joint_stiffness_to_sim', 'write_joint_damping_to_sim',
+                   'write_joint_effort_limit_to_sim', 'write_joint_armature_to_sim',
+                   'write_joint_friction_coefficient_to_sim', 'set_joint_effort_target'):
+        setattr(env.robot, method, lambda value, joint_ids, method=method:
+                writes.append((method, value.clone(), list(joint_ids))))
+    env.configure_joint_control('torso_joint_4_control', {'stiffness': 1200.0, 'damping': 80.0, 'armature': 1.6, 'friction': 24.0})
+    fric_writes = [(val, ids) for m, val, ids in writes if m == 'write_joint_friction_coefficient_to_sim']
+    arm_writes = [(val, ids) for m, val, ids in writes if m == 'write_joint_armature_to_sim']
+    assert len(fric_writes) == 1 and fric_writes[0][1] == [3] and fric_writes[0][0].item() == pytest.approx(24.0)
+    assert len(arm_writes) == 1 and arm_writes[0][1] == [3] and arm_writes[0][0].item() == pytest.approx(1.6)
+
+    from src.simulation_config.robot_profile import RobotProfile, build_simulation_config
+    import json
+    from pathlib import Path
+    raw = json.loads(Path('config/robots/astribot_s1.json').read_text())
+    raw['simulation_overrides'] = {'head_joint_1_control': {'armature': 0.8, 'friction': 4.8}}
+    merged = build_simulation_config(RobotProfile(raw))
+    assert merged['head_joint_1_control']['armature'] == pytest.approx(0.8)
+    assert merged['head_joint_1_control']['friction'] == pytest.approx(4.8)

@@ -13,6 +13,9 @@ from src.simulation_config.robot_profile import default_robot_profile
 from .prepare import DT, FINGERS, sha, write_json
 
 ARM = [f"astribot_arm_right_joint_{i}" for i in range(1, 8)]
+# Calibrated S1 trajectory ceilings (rad/s), in the joint order used by both planners.
+ARM_SPEED_LIMITS = np.array([8.4, 8.4, 8.4, 15., 20., 16.8, 16.8])
+TORSO_SPEED_LIMIT = 1.8
 WRIST = "astribot_arm_right_link_7"
 # CAD inner pad plane in each L11/R11 collision mesh at the distal contact patch.
 PAD_LOCAL = np.array([[-.00575, 0., .070], [.00575, 0., .070]])
@@ -92,16 +95,14 @@ def plan_trajectory(out):
     for part, angles in [("torso", [.88, -1.65, .77, 0.]), ("arm_left", [-.05,.13,-1.24,1.46,-.27,-.12,.29])]:
         home.update({f"astribot_{part}_joint_{i}": v for i, v in enumerate(angles, 1)})
     limits = {}
-    speeds = {}
     for p in stage.Traverse():
         if p.GetName() in ARM and p.IsA(UsdPhysics.RevoluteJoint):
             limits[p.GetName()] = np.deg2rad([p.GetAttribute("physics:lowerLimit").Get(),
                                               p.GetAttribute("physics:upperLimit").Get()])
-            speeds[p.GetName()] = np.deg2rad(p.GetAttribute("physxJoint:maxJointVelocity").Get())
     lower, upper = np.stack([limits[j] for j in ARM]).T
     data = np.load(out / "mesh.npz")
     meta = json.loads((out / "asset.json").read_text())
-    # Recorded after two seconds of free settling with PhysX. A fresh GPU settle
+    # Recorded after two seconds of free settling. A fresh GPU settle
     # can expose a different fold, which changes the grasp and invalidates paired replay.
     settled_path = Path(__file__).with_name("settled_reference.npz")
     with np.load(settled_path) as checkpoint:
@@ -171,13 +172,13 @@ def plan_trajectory(out):
             last_key = key
         q[i, indices] = arm
     velocity = np.abs(np.diff(q[:, indices], axis=0))/DT
-    if np.any(velocity > [speeds[j] for j in ARM]):
+    if np.any(velocity > ARM_SPEED_LIMITS):
         peak_steps = velocity.argmax(0)
         raise ValueError(f"Arm velocity limit exceeded: {velocity.max(0)}, steps {peak_steps}, phases {labels[peak_steps]}")
     np.savez_compressed(out/"trajectory.npz", phase=labels, tcp=tcp, gripper_percent=percent,
         joints=q, joint_names=names, pad_local=PAD_LOCAL, patch_ids=patch, free_ids=free,
         settled_points=points, world_transform=placement["world_transform"], spawn_pose=placement["spawn_pose_world"])
-    write_json(out/"trajectory.json", dict(reference="recorded_physx_settle", settled_sha256=sha(settled_path),
+    write_json(out/"trajectory.json", dict(reference=settled_path.name, settled_sha256=sha(settled_path),
         robot_sha256=placement["model_composition_sha256"], steps=len(q), dt_s=DT,
         target_m=target.tolist(), patch_ids=patch.tolist(), peak_arm_speed_rad_s=velocity.max(0).tolist(),
         trajectory_sha256=sha(out/"trajectory.npz")))

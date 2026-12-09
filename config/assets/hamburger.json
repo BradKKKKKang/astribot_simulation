@@ -1,8 +1,8 @@
 {
   "name": "hamburger",
   "source": {
-    "path": "/home/zihengkang/assets/hamburger.glb",
-    "sha256": "ff5beef84496667034925763dc41e2449aa13341843410546e5ed82b1d61f01a"
+    "path": "hamburger.glb",
+    "sha256": "244b46892bd48f28958c4551e7cc22933073015b6a01ee41c072d9fd05e3df73"
   },
   "source_transform": {
     "scale": [
@@ -19,6 +19,11 @@
   },
   "geometry": {
     "meters_per_unit": 1
+  },
+  "material": {
+    "metallic": 0.0,
+    "roughness": 0.72,
+    "clearcoat": 0.0
   },
   "physics": {
     "body_type": "dynamic",

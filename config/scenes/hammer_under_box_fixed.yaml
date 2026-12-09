@@ -4,13 +4,12 @@ overrides:
   objects:
     table:
       placement:
-        xy: [0.63563, 0.0354]
-        quaternion_wxyz: [0.702718723, 0.0, 0.0, 0.711467776]
+        xy: [0.6293, 0.0183]
+        quaternion_wxyz: [0.71168928, 0.0, 0.0, 0.70249439]
     cover_left:
       asset:
         id: white_box_cover
       roles: [container]
-      scale: [0.21, 0.21, 0.21]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -19,7 +18,6 @@ overrides:
       asset:
         id: white_box_cover
       roles: [container]
-      scale: [0.21, 0.21, 0.21]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -28,7 +26,6 @@ overrides:
       asset:
         id: hammer
       roles: [handled_object]
-      scale: [0.160, 0.160, 0.160]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -37,7 +34,6 @@ overrides:
       asset:
         id: green_cube
       roles: [handled_object]
-      scale: [0.084, 0.084, 0.084]
       placement:
         frame: table.tabletop
         grounding: geometry_min

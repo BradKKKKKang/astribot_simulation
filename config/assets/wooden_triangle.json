@@ -1,14 +1,14 @@
 {
   "name": "wooden_triangle",
   "source": {
-    "path": "/home/zihengkang/assets/wooden_triangle.glb",
-    "sha256": "0365df9c7b9917d445883dfababfcf2a59734f4bf1ca23594633e2bf89c51786"
+    "path": "wooden_triangle.glb",
+    "sha256": "341f9406db6ac07f18174d310000c0dc2b37a8c44ef49909ef25184fd6939996"
   },
   "source_transform": {
     "scale": [
-      0.053,
-      0.053,
-      0.053
+      1,
+      1,
+      1
     ],
     "quaternion_wxyz": [
       0.7071067811865476,

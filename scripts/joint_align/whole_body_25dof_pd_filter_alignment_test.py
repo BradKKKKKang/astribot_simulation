@@ -255,7 +255,7 @@ TUNED_V2_25DOF_PARAMS["joint_command_filters"]["astribot_head_joint_2"] = {
 
 # Local per-trial calibration overrides applied only in tuned_v2 (no global file edits):
 #   - radians_per_percent=0.0103: exact inner pad contact (1.008 rad) matches real empty-close 97.8%
-#   - wooden_seal scale=0.115: matches real head_rgbd visual diameter (114.8 vs 111.5 px, +4.5%)
+#   - wooden_seal scale=1.0454545455 (0.115/0.11): matches real head_rgbd visual diameter (114.8 vs 111.5 px, +4.5%)
 #     and real grasp handle width (~20-26 mm -> stops closer to real 79.3%)
 #   - hammer00 cover_left (+ hammer underneath): shifted laterally by table_dxy=[-0.04018, +0.01726]
 #     so cover_left centerline aligns with real grasp TCP & real head/left_wrist camera frames
@@ -263,7 +263,7 @@ TUNED_V2_EXTRA_OVERRIDES: dict = {
     "gripper_radians_per_percent": 0.0103,
     "scene_overrides_by_case": {
         "seal00": {
-            "wooden_seal": {"scale": [0.115, 0.115, 0.115]},
+            "wooden_seal": {"scale": [1.0454545455, 1.0454545455, 1.0454545455]},
         },
         "hammer00": {
             "cover_left": {"placement": {"xy": [0.17537, -0.05803]}},

@@ -11,14 +11,35 @@ from pathlib import Path
 import threading
 import time
 
+from . import SUPPORTED_MANAGED_NUM_ENVS
 from .online import OnlineEvaluator
-from .run_naming import allocate_run_dir_name, extract_model_name
+from .run_naming import allocate_run_dir_name, extract_model_name, resolve_member_output_root
 from .trace import EpisodeTrace
+from src.simulation_config import asset_catalog
+from src.simulation_config.asset_catalog import DEFAULT_PHYSICS_PRESET, IPC_PRESETS
 from src.simulation_config.experiment_config import fingerprint
+from src.simulation_config.interactive_scene import (
+    SceneRequestError, validate_poses, validate_randomization, validate_settle_steps,
+)
 
 CAMERAS = {'head_rgbd': 'cam_high', 'left_wrist_rgbd': 'cam_left_wrist',
            'right_wrist_rgbd': 'cam_right_wrist'}
 IDENTITY = ('run_id', 'episode_id', 'step_id', 'config_fingerprint')
+INTERACTIVE_SCENE_OPS = (
+    'get_catalog', 'get_scene', 'set_object_poses', 'randomize_scene',
+    'reset_robot', 'reset_scene', 'capture_state', 'restore_state',
+)
+SCENE_PAYLOAD_FIELDS = {
+    'get_catalog': set(),
+    'get_scene': {'capture_images'},
+    'set_object_poses': {'poses', 'settle_steps', 'capture_images'},
+    'randomize_scene': {'seed', 'objects', 'surface', 'min_separation', 'yaw_range_degrees', 'capture_images'},
+    'reset_robot': {'interactive_eval', 'capture_images', 'settle_steps'},
+    'reset_scene': {'interactive_eval', 'layout', 'capture_images'},
+    'capture_state': {'state_path', 'capture_images'},
+    'restore_state': {'state_path', 'zero_velocities', 'evaluator_state', 'target_step_id',
+                      'interactive_eval', 'capture_images'},
+}
 
 
 class ProtocolError(ValueError):
@@ -27,12 +48,23 @@ class ProtocolError(ValueError):
         self.code = code
 
 
+def _supports_parallel_object(obj, preset):
+    body_type = obj['asset']['physics']['body_type']
+    if obj['asset'].get('preset') != preset:
+        return False
+    if body_type in ('static', 'kinematic', 'dynamic', 'articulation'):
+        return True
+    return body_type in ('cloth', 'deformable') and preset in ('newton', 'newton_vbd')
+
+
 def validate_managed_config(resolved, data, *, num_envs=1):
-    if type(num_envs) is not int or num_envs not in (1, 4):
-        raise ValueError('managed num_envs must be 1 or 4')
-    if num_envs > 1 and any(obj['asset']['physics']['body_type'] not in ('static', 'kinematic', 'dynamic')
-                            for obj in data['scene_objects']):
-        raise ValueError('parallel managed evaluation requires rigid bodies')
+    if type(num_envs) is not int or num_envs not in SUPPORTED_MANAGED_NUM_ENVS:
+        raise ValueError(f'managed num_envs must be one of {SUPPORTED_MANAGED_NUM_ENVS}')
+    preset = data.get('physics_preset', DEFAULT_PHYSICS_PRESET)
+    if num_envs > 1 and preset in IPC_PRESETS:
+        raise ValueError(f'parallel managed evaluation is unavailable for {preset}')
+    if num_envs > 1 and any(not _supports_parallel_object(obj, preset) for obj in data['scene_objects']):
+        raise ValueError('parallel managed evaluation requires rigid bodies or Newton VBD cloth/deformable bodies with matching presets')
     data['num_envs'] = num_envs
     runtime = resolved['sections'].get('runtime', {})
     evaluation = runtime.get('evaluation', {})
@@ -61,7 +93,11 @@ def _fixed_reset_options(member):
     from src.simulation_config.scene_profile import build_experiment_simulation_config
     config = build_experiment_simulation_config(member)
     objects = {
-        obj['name']: {'pose_world': obj['pose_world']} for obj in config['scene_objects']
+        obj['name']: {
+            'pose_world': obj['pose_world'],
+            **({'initial_nodal_state': obj['initial_nodal_state']} if 'initial_nodal_state' in obj else {}),
+        }
+        for obj in config['scene_objects']
         if obj['asset']['physics']['body_type'] != 'static'
     }
     return {'fixed_layout': {'joints': config['robot_profile']['initial_joint_positions'], 'objects': objects}}
@@ -108,6 +144,7 @@ class ManagedEvaluation:
         self.config_fingerprint = fingerprint(self.sections)
         self.evaluation = copy.deepcopy(self.sections['runtime']['evaluation'])
         self.members = self.resolved.get('members', [])
+        self.launch_directory = Path.cwd()
         self.reset_options = [_fixed_reset_options(member) for member in self.members]
         if self.members:
             self.evaluation['layouts'] = self.sections['layouts']
@@ -132,6 +169,7 @@ class ManagedEvaluation:
         self.step_id = 0
         self.phase = 'idle'
         self.snapshot = None
+        self._scene_revision = 0
         self.terminal = {'done': False, 'reason': None}
         self.records = []
         self.started = None
@@ -189,7 +227,7 @@ class ManagedEvaluation:
                         raise ProtocolError('expired_request', 'completed request is outside the receipt cache; it will not execute again')
                     return copy.deepcopy(self.responses[request_id])
                 op = request.get('op')
-                if op not in ('describe', 'heartbeat', 'reset', 'step', 'snapshot', 'stop', 'replay'):
+                if op not in ('describe', 'heartbeat', 'reset', 'step', 'snapshot', 'stop', 'replay', *INTERACTIVE_SCENE_OPS):
                     raise ProtocolError('invalid_request', 'unsupported operation')
                 if op in ('describe', 'heartbeat'):
                     if (op == 'heartbeat' and 'config_fingerprint' in request
@@ -200,18 +238,30 @@ class ManagedEvaluation:
                     if op == 'describe':
                         result.update(config_fingerprint=self.config_fingerprint, managed=True, dt=.01, frame_skip=1,
                                       num_envs=self.num_envs, managed_rpc_versions=[self.version],
+                                      interactive_scene_ops=list(INTERACTIVE_SCENE_OPS) if self.num_envs == 1 else [],
+                                      reset_layout_supported=self.num_envs == 1,
                                       evaluation=self.evaluation, parts=self.parts,
                                       task={**{k: self.sections['task'].get(k, '') for k in ('name', 'instruction')},
                                             'success_configured': bool(self.sections['task'].get('success', {}).get('predicates')),
                                             'motion_test': self.sections['task'].get('motion_test', False)})
                     return {**self.response(request_id, 'completed', result=copy.deepcopy(result)),
                             'schema_version': version}
-                self._validate_identity(request)
-                if self._retired_cleanup(request):
-                    self.signatures[request_id] = signature
-                    return self._cache(request_id, self.response(request_id, 'completed',
-                                       result={'state': self.state(), 'retired_run_id': request['run_id']}))
-                self._validate_operation(request)
+                if op in INTERACTIVE_SCENE_OPS:
+                    self._validate_operation(request)
+                    self._validate_identity(request)
+                    if op == 'get_catalog':
+                        try:
+                            catalog = asset_catalog.catalog_summary()
+                        except FileNotFoundError:
+                            catalog = {'assets': {}, 'robot_web_glb': None, 'usd_root': None}
+                        return self.response(request_id, 'completed', result=catalog)
+                else:
+                    self._validate_identity(request)
+                    if self._retired_cleanup(request):
+                        self.signatures[request_id] = signature
+                        return self._cache(request_id, self.response(request_id, 'completed',
+                                           result={'state': self.state(), 'retired_run_id': request['run_id']}))
+                    self._validate_operation(request)
                 if op == 'stop':
                     self.stop_requested = True
                     self.stop_reason = request.get('payload', {}).get('reason', 'aborted')
@@ -225,10 +275,23 @@ class ManagedEvaluation:
                 self.pending = copy.deepcopy(request)
                 self.wake.set()
                 return self._cache(request_id, self.response(request_id, 'accepted'))
-        except (ProtocolError, TypeError, ValueError) as error:
+        except (TypeError, ValueError, OverflowError) as error:
             return self._error(request_id, getattr(error, 'code', 'invalid_request'), str(error))
 
     def _validate_identity(self, request):
+        if request['op'] in INTERACTIVE_SCENE_OPS:
+            if request['op'] != 'get_catalog' or 'config_fingerprint' in request:
+                if request.get('config_fingerprint') != self.config_fingerprint:
+                    raise ProtocolError('stale_identity', 'configuration fingerprint differs')
+            if request['op'] == 'get_catalog':
+                return
+            for field in ('run_id', 'episode_id', 'step_id'):
+                supplied, current = request.get(field), getattr(self, field)
+                if supplied is not None and (type(supplied) is not type(current) or supplied != current):
+                    raise ProtocolError('stale_identity', f'{field} differs from the current boundary')
+            if request.get('payload', {}).get('interactive_eval') and request.get('run_id') != self.run_id:
+                raise ProtocolError('stale_identity', 'interactive reset requires the active run_id')
+            return
         if any(field not in request for field in IDENTITY):
             raise ProtocolError('invalid_identity', 'complete run/episode/step/config identity is required')
         if request['config_fingerprint'] != self.config_fingerprint:
@@ -262,6 +325,45 @@ class ManagedEvaluation:
         payload = request.get('payload', {})
         if not isinstance(payload, dict):
             raise ProtocolError('invalid_request', 'payload must be an object')
+        if op in INTERACTIVE_SCENE_OPS:
+            if set(payload) - SCENE_PAYLOAD_FIELDS[op]:
+                raise ProtocolError('invalid_request', f'unknown {op} payload field')
+            for key in ('interactive_eval', 'capture_images'):
+                if key in payload and type(payload[key]) is not bool:
+                    raise ProtocolError('invalid_request', f'{key} must be boolean')
+            if op == 'get_catalog':
+                return
+            if self.phase == 'replay':
+                raise ProtocolError('lease_conflict', 'replay owns simulation control')
+            phases = ('ready', 'terminal') if payload.get('interactive_eval') else ('idle', 'stopped', 'ready', 'terminal')
+            if self.phase not in phases:
+                raise ProtocolError('invalid_state', f'{op} unavailable in phase {self.phase}')
+            if op == 'set_object_poses':
+                validate_poses(payload.get('poses'))
+                validate_settle_steps(payload.get('settle_steps', 0))
+            elif op == 'reset_robot' and 'settle_steps' in payload:
+                validate_settle_steps(payload['settle_steps'])
+            elif op == 'reset_scene' and payload.get('layout') is not None:
+                validate_poses(payload['layout'], placements=False)
+            elif op == 'randomize_scene':
+                validate_randomization(**{k: v for k, v in payload.items() if k != 'capture_images'})
+            elif op in ('capture_state', 'restore_state'):
+                state_path = payload.get('state_path')
+                if (not isinstance(state_path, str) or not state_path
+                        or not state_path.endswith('.npz') or not Path(state_path).is_absolute()
+                        or '..' in Path(state_path).parts):
+                    raise ProtocolError('invalid_request', 'state_path must be an absolute normalized .npz path')
+                if op == 'restore_state':
+                    if 'zero_velocities' in payload and type(payload['zero_velocities']) is not bool:
+                        raise ProtocolError('invalid_request', 'zero_velocities must be boolean')
+                    if 'target_step_id' in payload and payload['target_step_id'] is not None:
+                        if type(payload['target_step_id']) is not int or payload['target_step_id'] < 0:
+                            raise ProtocolError('invalid_request', 'target_step_id must be a nonnegative integer')
+                    if 'evaluator_state' in payload and payload['evaluator_state'] is not None:
+                        ev = payload['evaluator_state']
+                        if not isinstance(ev, dict) or set(ev) - {'steps', 'events', 'completed_stages'}:
+                            raise ProtocolError('invalid_request', 'evaluator_state has invalid fields')
+            return
         if op == 'replay':
             if request['episode_id'] != 1 or request['step_id'] != 0:
                 raise ProtocolError('invalid_identity', 'replay lease requires episode_id=1 and step_id=0')
@@ -289,8 +391,12 @@ class ManagedEvaluation:
                 raise ProtocolError('invalid_identity', 'reset exceeds episode budget or has nonzero step_id')
             index = request['episode_id'] - 1
             expected = self.evaluation['layouts'][index]['seed'] if self.members else self.evaluation['seed'] + index
-            if set(payload) != {'seed'} or type(payload['seed']) is not int or payload['seed'] != expected:
+            allowed_reset_fields = {'seed', 'layout'} if self.num_envs == 1 else {'seed'}
+            if ('seed' not in payload or set(payload) - allowed_reset_fields
+                    or type(payload['seed']) is not int or payload['seed'] != expected):
                 raise ProtocolError('invalid_seed', 'reset seed differs from the configured episode seed')
+            if payload.get('layout') is not None:
+                validate_poses(payload['layout'], placements=False)
             return
         cancelling_reset = (op == 'stop' and self.pending is not None and self.pending['op'] == 'reset'
                             and all(request[key] == self.pending[key] for key in IDENTITY))
@@ -305,7 +411,8 @@ class ManagedEvaluation:
                 raise ProtocolError('invalid_batch', 'capture_images must be boolean')
             self._validate_commands(payload['commands'])
         elif op == 'snapshot':
-            if payload or request['step_id'] != self.step_id or self.snapshot is None or self.phase not in ('ready', 'terminal'):
+            if (payload or request['step_id'] != self.step_id or self.phase not in ('ready', 'terminal')
+                    or (self.snapshot is None and not self._scene_revision)):
                 raise ProtocolError('stale_identity', 'snapshot must refer to the current completed step')
         elif op == 'stop':
             if set(payload) - {'reason'} or payload.get('reason', 'aborted') not in ('aborted', 'error'):
@@ -339,6 +446,8 @@ class ManagedEvaluation:
         try:
             result = self._execute(request, env)
             response = self.response(request_id, 'completed', result=result)
+        except SceneRequestError as error:
+            response = self._error(request_id, 'invalid_request', str(error))
         except Exception as error:
             try:
                 self._execution_failed(request, error)
@@ -355,7 +464,7 @@ class ManagedEvaluation:
         try:
             if self.trace:
                 self.trace.append('execution_error', request_id=request['request_id'], op=request['op'],
-                                  requested_step_id=request['step_id'], completed_step_id=self.step_id,
+                                  requested_step_id=request.get('step_id'), completed_step_id=self.step_id,
                                   message=str(error), execution_uncertain=True)
         finally:
             with self.lock:
@@ -365,10 +474,17 @@ class ManagedEvaluation:
 
     def _execute(self, request, env):
         op, request_id = request['op'], request['request_id']
+        if op in INTERACTIVE_SCENE_OPS:
+            return self._execute_scene(request, env)
         if op == 'reset':
             self._begin_episode(request['run_id'], request['episode_id'], request['payload']['seed'])
             env.set_managed_lease(True)
-            if self.members:
+            layout = request['payload'].get('layout')
+            if layout is not None:
+                options = copy.deepcopy(self.reset_options[self.episode_id - 1]) if self.members else {}
+                options['layout'] = layout
+                env.reset(seed=self.seed, options=options)
+            elif self.members:
                 env.reset(seed=self.seed, options=self.reset_options[self.episode_id - 1])
             else:
                 env.reset(seed=self.seed)
@@ -392,7 +508,7 @@ class ManagedEvaluation:
             self.evaluator.observe(env)
             result = {'snapshot': self._complete_boundary(env, request['payload']['capture_images'])}
         elif op == 'snapshot':
-            result = {'snapshot': self._snapshot(env, True)}
+            result = {'snapshot': self._snapshot(env, True, edited=self.snapshot is None)}
         elif op == 'stop':
             if hasattr(env, 'managed_video_stop'):
                 env.managed_video_stop()
@@ -416,19 +532,150 @@ class ManagedEvaluation:
             result = {'state': self.state()}
         return result
 
-    def _output_roots(self):
+    def _scene_summary(self):
+        scene = self.evaluator.sections['scene']
+        objects = {}
+        for name, obj in scene.get('objects', {}).items():
+            asset = obj.get('asset', {})
+            objects[name] = {k: copy.deepcopy(obj[k]) for k in ('label', 'roles', 'placement') if k in obj}
+            objects[name].update(asset_id=asset.get('name'), body_type=asset.get('physics', {}).get('body_type'),
+                                 kind=asset.get('kind'), scale=list(obj.get('scale', (1., 1., 1.))),
+                                 surfaces=copy.deepcopy(asset.get('surfaces', {})))
+        return {'objects': objects, 'frames': copy.deepcopy(scene.get('frames', {}))}
+
+    def _execute_scene(self, request, env):
+        op, payload = request['op'], request.get('payload', {})
+        capture_images = payload.get('capture_images', True)
+        result = {'config_fingerprint': self.config_fingerprint, 'phase': self.phase}
+        if op == 'get_scene':
+            result['scene_state'] = (env.scene_state() if hasattr(env, 'scene_state') else
+                                     {'objects': env.evaluation_state().get('objects', {}), 'robot_bodies': {}})
+            result['scene_spec'] = self._scene_summary()
+        elif op == 'capture_state':
+            if not hasattr(env, 'capture_full_state'):
+                raise SceneRequestError('environment does not support capture_state')
+            result['scene_state'] = env.capture_full_state(payload['state_path'])
+            result['state_path'] = payload['state_path']
+            result['episode_id'] = self.episode_id
+            result['step_id'] = self.step_id
+            result['sim_time_s'] = self.step_id * .01
+            result['evaluator_state'] = (
+                self.evaluator.export_state() if hasattr(self.evaluator, 'export_state') else None
+            )
+            result['reset_layout'] = copy.deepcopy(self.reset_layout)
+        elif op == 'restore_state':
+            if not hasattr(env, 'restore_full_state'):
+                raise SceneRequestError('environment does not support restore_state')
+            result['scene_state'] = env.restore_full_state(
+                payload['state_path'], zero_velocities=payload.get('zero_velocities', True)
+            )
+            self._scene_revision += 1
+            self.snapshot = None
+            if payload.get('interactive_eval'):
+                return self._restore_interactive_episode(
+                    env,
+                    target_step_id=payload.get('target_step_id'),
+                    evaluator_state=payload.get('evaluator_state'),
+                )
+            if self.phase == 'ready':
+                ev_state = payload.get('evaluator_state')
+                if ev_state is not None and hasattr(self.evaluator, 'restore_state'):
+                    self.evaluator.restore_state(ev_state, env)
+                else:
+                    self.evaluator.observe(env)
+        else:
+            hook = {'set_object_poses': 'set_scene_object_poses', 'randomize_scene': 'randomize_scene_objects',
+                    'reset_robot': 'reset_robot_only', 'reset_scene': 'reset_scene_and_robot'}[op]
+            if not hasattr(env, hook):
+                raise SceneRequestError(f'environment does not support {op}')
+            if op == 'set_object_poses':
+                result['scene_state'] = env.set_scene_object_poses(payload['poses'], settle_steps=payload.get('settle_steps', 0))
+            elif op == 'randomize_scene':
+                result.update(env.randomize_scene_objects(**{k: v for k, v in payload.items() if k != 'capture_images'}))
+            elif op == 'reset_scene':
+                result['scene_state'] = env.reset_scene_and_robot(layout=payload.get('layout'))
+            else:
+                settle = payload.get('settle_steps', 0)
+                result['scene_state'] = env.reset_robot_only(settle_steps=settle) if settle else env.reset_robot_only()
+            self._scene_revision += 1
+            self.snapshot = None
+            if payload.get('interactive_eval'):
+                return self._restart_interactive_episode(op, env)
+            if self.phase == 'ready':
+                self.evaluator.observe(env)
+        reset_op = op in ('reset_robot', 'reset_scene', 'capture_state', 'restore_state')
+        capture = env.managed_snapshot(capture_images=capture_images) if capture_images or reset_op else {}
+        if op == 'get_scene' or reset_op:
+            result['joints'] = capture.get('joints')
+        result['images'] = {CAMERAS[k]: v for k, v in capture.get('images', {}).items()}
+        return result
+
+    def _restore_interactive_episode(self, env, *, target_step_id=None, evaluator_state=None):
+        restored_step = self.step_id if target_step_id is None else int(target_step_id)
+        if self.trace:
+            self.trace.append('interactive_restore', previous_step_id=self.step_id,
+                              restored_step_id=restored_step, scene_revision=self._scene_revision)
+        if evaluator_state is not None and hasattr(self.evaluator, 'restore_state'):
+            self.evaluator.restore_state(evaluator_state, env)
+        else:
+            self.evaluator.observe(env, reset=True)
+        with self.lock:
+            self.step_id, self.phase = restored_step, 'ready'
+            self.terminal = {'done': False, 'reason': None}
+            self.stop_requested, self.stop_reason = False, None
+            self.records[:] = [r for r in self.records if r['episode_id'] != self.episode_id]
+        return {'snapshot': self._complete_boundary(env, images=True, interactive_reset=True)}
+
+    def _restart_interactive_episode(self, op, env):
+        if self.trace:
+            self.trace.append('interactive_reset', op=op, previous_step_id=self.step_id,
+                              scene_revision=self._scene_revision)
+        if self.demo is not None:
+            from .demo import EpisodeDemo
+            self.demo.finish()
+            directory = self.trace.directory / f'interactive-reset-{self._scene_revision}'
+            directory.mkdir()
+            self.demo = EpisodeDemo(directory)
+        self.evaluator.observe(env, reset=True)
+        self.reset_layout = copy.deepcopy(self.evaluator.observations.get('objects', {}))
+        with self.lock:
+            self.step_id, self.phase = 0, 'ready'
+            self.terminal = {'done': False, 'reason': None}
+            self.stop_requested, self.stop_reason = False, None
+            self.started = time.monotonic()
+            self.records[:] = [r for r in self.records if r['episode_id'] != self.episode_id]
+        return {'snapshot': self._complete_boundary(env, images=True, interactive_reset=True)}
+
+    _UNSET = object()
+
+    def _output_root(self, sections, *, run_dir_name=_UNSET):
+        root = sections.get('output', {}).get('root')
+        if root:
+            resolved_root = self.launch_directory / Path(root).expanduser()
+            effective_run_dir = self.run_dir_name if run_dir_name is self._UNSET else run_dir_name
+            return resolve_member_output_root(
+                resolved_root,
+                run_dir_name=effective_run_dir,
+                experiment_model=self.model_name,
+            )
+
+    def _output_roots(self, *, run_id=_UNSET):
         roots = []
-        root = self.sections.get('output', {}).get('root')
+        root = self._output_root(self.sections, run_dir_name=run_id)
         if root:
             roots.append(root)
         if self.members:
-            member_root = self.members[0]['sections'].get('output', {}).get('root')
+            member_root = self._output_root(self.members[0]['sections'], run_dir_name=run_id)
             if member_root and member_root not in roots:
                 roots.append(member_root)
         return roots
 
     def _allocate_run_dir(self, run_id):
-        return allocate_run_dir_name(run_id, model=self.model_name, roots=self._output_roots())
+        return allocate_run_dir_name(
+            run_id,
+            model=self.model_name,
+            roots=self._output_roots(run_id=run_id),
+        )
 
     def _begin_episode(self, run_id, episode_id, seed, *, run_dir_name=None):
         self.demo = None
@@ -446,6 +693,7 @@ class ManagedEvaluation:
             self.started = time.monotonic()
             self.terminal = {'done': False, 'reason': None}
             self.snapshot = None
+            self._scene_revision = 0
             self.reset_layout = {}
             index = self.episode_id - 1
             member = self.members[index] if self.members else self.resolved
@@ -453,10 +701,12 @@ class ManagedEvaluation:
             self.evaluator = OnlineEvaluator(member)
 
     def _start_trace(self, env):
-        root = self.evaluator.sections.get('output', {}).get('root')
+        if not self.evaluator.sections.get('output', {}).get('root'):
+            return
+        if not self.run_dir_name:
+            self.run_dir_name = self._allocate_run_dir(self.run_id)
+        root = self._output_root(self.evaluator.sections)
         if root:
-            if not self.run_dir_name:
-                self.run_dir_name = self._allocate_run_dir(self.run_id)
             self.trace = EpisodeTrace(root, self.run_id, self.episode_id, {
                 'config_fingerprint': self.config_fingerprint, 'seed': self.seed,
                 'dt': .01, 'parts': self.parts, 'resolved_config': self.members[self.episode_id - 1] if self.members else self.resolved,
@@ -471,10 +721,10 @@ class ManagedEvaluation:
                 self.demo = EpisodeDemo(self.trace.directory)
                 self.demo_read_rgb = env.managed_rgb
 
-    def _complete_boundary(self, env, images):
+    def _complete_boundary(self, env, images, *, interactive_reset=False):
         # Feedback/camera failures are execution errors even when the task
         # predicate passed. Validate the completion before recording success.
-        snapshot = self._snapshot(env, images)
+        snapshot = self._snapshot(env, images, edited=interactive_reset)
         if self.trace:
             diagnostics = {'status': 'unavailable', 'reason': 'environment has no diagnostic sampler'}
             if hasattr(env, 'managed_diagnostics_sample'):
@@ -487,7 +737,8 @@ class ManagedEvaluation:
         if self.demo is not None and sample_due(self.step_id):
             self.demo.append(self.step_id, self.demo_read_rgb)
         with self.lock:
-            self._check_terminal()
+            if not interactive_reset:
+                self._check_terminal()
             snapshot['terminal'] = copy.deepcopy(self.terminal)
             self.snapshot = copy.deepcopy(snapshot)
         if self.terminal['done'] and hasattr(env, 'managed_video_stop'):
@@ -502,7 +753,7 @@ class ManagedEvaluation:
         elif self.step_id >= self.evaluation['max_steps']:
             self._finish('timeout')
 
-    def _snapshot(self, env, images):
+    def _snapshot(self, env, images, *, edited=False):
         if (self.snapshot is not None and self.snapshot['run_id'] == self.run_id
                 and self.snapshot['episode_id'] == self.episode_id
                 and self.snapshot['step_id'] == self.step_id
@@ -524,12 +775,20 @@ class ManagedEvaluation:
         encoded = {CAMERAS[name]: value for name, value in capture['images'].items()}
         if images and set(encoded) != set(CAMERAS.values()):
             raise RuntimeError('snapshot requires all three RGB cameras')
-        snapshot = {'snapshot_id': fingerprint([self.config_fingerprint, self.run_id, self.episode_id, self.step_id]),
+        boundary = [self.config_fingerprint, self.run_id, self.episode_id, self.step_id]
+        if self._scene_revision:
+            boundary.append(self._scene_revision)
+        snapshot = {'snapshot_id': fingerprint(boundary),
                     'config_fingerprint': self.config_fingerprint,
                     'run_id': self.run_id, 'episode_id': self.episode_id, 'step_id': self.step_id,
                     'sim_time_s': self.step_id * .01, 'joints': capture['joints'], 'images': encoded,
                     'reset_layout': copy.deepcopy(self.reset_layout),
                     'evaluation': copy.deepcopy(self.evaluator.result), 'terminal': copy.deepcopy(self.terminal)}
+        if edited and self.phase == 'ready' and snapshot['evaluation']['status'] == 'passed':
+            # Interactive edits leave the episode open until a scheduled step evaluates success.
+            snapshot['evaluation'].update(status='unknown', reason='awaiting a managed step after the scene edit')
+        if hasattr(env, 'scene_state'):
+            snapshot['scene_state'] = env.scene_state()
         if self.layout is not None:
             snapshot['layout'] = self.layout.copy()
         if self.trace:
@@ -580,13 +839,13 @@ class ManagedEvaluation:
             raise RuntimeError(report['error']) from report_error
 
     def _persist_reports(self, report):
-        root = self.sections.get('output', {}).get('root')
-        if not root:
+        if not self.sections.get('output', {}).get('root'):
             return
         if not self.run_dir_name:
             self.run_dir_name = self._allocate_run_dir(self.run_id)
+        root = self._output_root(self.sections)
         run_dir = Path(self.run_dir_name)
-        episode_root = Path(self.evaluator.sections['output']['root']).expanduser()
+        episode_root = self._output_root(self.evaluator.sections)
         _write_json(episode_root / run_dir / f'episode-{self.episode_id:06d}.json', report)
         counts = {reason: sum(r['terminal']['reason'] == reason for r in self.records)
                   for reason in ('success', 'timeout', 'aborted', 'error')}

@@ -1,9 +1,9 @@
 {
   "name": "purple_plate",
   "source": {
-    "path": "/home/zihengkang/assets/panzi.glb",
-    "sha256": "b8431d2e156e2921753285b9f0e85768ded635551fa74e8315106abff96c35f0",
-    "description": "Pass-6 panzi. Diameter assumed 20 cm from scene reference; uniform 0.20 scale gives height 1.7992 cm."
+    "path": "panzi.glb",
+    "sha256": "96e0dc6a3ff5430040783a33ca73537097261ee154970d60d19924604874d4e2",
+    "description": "Pass-6 panzi calibrated to metric GLB (uniform 0.20 scale on root node; diameter 20 cm, height 1.7992 cm)."
   },
   "source_transform": {
     "quaternion_wxyz": [
@@ -13,14 +13,25 @@
       0
     ],
     "scale": [
-      0.2,
-      0.2,
-      0.2
+      1,
+      1,
+      1
+    ]
+  },
+  "material": {
+    "roughness": 0.55,
+    "clearcoat": 0.0,
+    "base_color_scale": [
+      2.1,
+      2.3,
+      1.55
     ]
   },
   "physics": {
     "body_type": "dynamic",
     "collision": "sdf",
+    "sdf_resolution": 128,
+    "sdf_narrow_band": 0.01,
     "friction": 0.6,
     "restitution": 0,
     "mass": 0.15

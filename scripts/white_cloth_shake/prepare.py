@@ -14,6 +14,7 @@ SOURCE_SHA = "c07b7d7068cdc890798fff8763fe507a4fed5a4640fab6243da06511fe569aa3"
 DT = 0.01
 SUBSTEPS = 4
 SETTLE_STEPS = 200
+DEMO_BACKENDS = ("vbd", "agipc")
 AREAL_DENSITY = 0.18  # kg/m2, assumed for this experiment
 THICKNESS = 0.001     # m
 FINGERS = ("astribot_gripper_right_Link_L11", "astribot_gripper_right_Link_R11")
@@ -132,7 +133,7 @@ def prepare_table(out, *, solid_top=False):
         if is_top:
             bounds = np.stack((v.min(0), v.max(0)))
         if is_top and solid_top:
-            # Keep the visual panel. Its large GLB triangles can miss shell contacts on PhysX.
+            # Use the measured panel bounds for the solid tabletop contact shape.
             collider = UsdGeom.Cube.Define(stage, "/Table/TabletopContact")
             collider.CreateSizeAttr(1.)
             collider.AddTranslateOp().Set(Gf.Vec3d(*bounds.mean(axis=0)))
@@ -171,14 +172,14 @@ def write_inputs(out, name, digest, points, faces, areas, edges, incidence,
 
 
 def prepare_newton_robot(out, *, towel=False):
-    """Represent the S1 PhysX merge-collision scopes as explicit USD convex meshes for Newton."""
+    """Compose the robot with explicit Newton colliders on all 17 S1 links."""
     import os
     from src.simulation_config.robot_profile import default_robot_profile
     profile = default_robot_profile()
     stage = stage_with_root(out / "robot_newton.usda", "World")
     stage.GetDefaultPrim().GetReferences().AddReference(os.path.relpath(profile.model_path, out))
     root = stage.GetPrimAtPath(profile.root_path)
-    from src.sim_assets_tools.newton_robot import author_fingers
-    converted = author_fingers(stage, root, FINGERS, towel)
+    from src.sim_assets_tools.newton_robot import author_s1_colliders
+    converted = author_s1_colliders(stage, root, full_contact=towel)
     stage.GetRootLayer().Save()
     return converted

@@ -213,7 +213,8 @@ def test_pure_asset_resolution_never_imports_runtime(monkeypatch, scene):
 
 
 def real_scene():
-    if not all((Path.home()/'assets'/name).is_file() for name in ('red_markpen.glb', 'yellow_penholder.glb')):
+    from src.simulation_config.asset_catalog import ASSETS_ROOT
+    if not all((ASSETS_ROOT / name).is_file() for name in ('red_markpen.glb', 'yellow_penholder.glb')):
         pytest.skip('user-supplied GLB assets are not installed')
     path = ROOT/'config/scenes/penholder.json'
     return _section(read_json(path),path.parent,scene_assets=True)
@@ -232,7 +233,7 @@ def test_real_white_panel_geometry_and_scaled_objects():
     # The cap is at local -Z; table yaw +90 maps its base heading to world +X.
     assert -rotation_matrix(pen['pose_world'][3:])[:, 2] == pytest.approx([1, 0, 0])
     assert holder['bounds_world']['min'][2] == pytest.approx(top+.001)
-    assert holder['asset']['physics']['collision'] == 'sdf'
+    assert holder['asset']['physics']['collision'] in ('sdf', 'convex_decomposition')
 
 
 def test_penholder_reset_is_seeded_supported_and_separated():
@@ -471,10 +472,207 @@ def test_reset_rejects_static_selection_and_impossible_sampling(scene):
         sample_task_objects(scene, reset, np.random.default_rng(1))
 
 
+def test_validate_asset_sdf_resolution(tmp_path):
+    asset = profile(tmp_path / 'holder.glb')
+    asset['physics'].update(collision='sdf', sdf_resolution=128)
+    validate_asset(asset)
+    for collision, resolution in [('sdf', 127), ('sdf', True), ('convex_hull', 128)]:
+        asset['physics'].update(collision=collision, sdf_resolution=resolution)
+        message = 'sdf_resolution' if collision == 'sdf' else 'asset.physics: unknown fields'
+        with pytest.raises(ValueError, match=message):
+            validate_asset(asset)
+
+
+def test_validate_asset_source_translation_and_convex_decomposition(tmp_path):
+    asset = profile(tmp_path / 'button.glb', [[-.04, -.04, 0.], [.04, -.04, 0.], [0., .04, .035]])
+    asset['source_transform']['translation'] = [0., 0., -.0175]
+    validate_asset(asset)
+    pts = transformed_primitives(asset)[0]['vertices']
+    assert pts[:, 2].min() == pytest.approx(-.0175)
+    assert pts[:, 2].max() == pytest.approx(.0175)
+    scaled_pts = transformed_primitives(asset, scale=(2., 2., 2.))[0]['vertices']
+    assert scaled_pts[:, 2].min() == pytest.approx(-.035)
+    assert scaled_pts[:, 2].max() == pytest.approx(.035)
+
+    for bad in ([0., 0.], [0., 0., float('nan')], [True, 0., 0.]):
+        broken = copy.deepcopy(asset)
+        broken['source_transform']['translation'] = bad
+        with pytest.raises(ValueError, match='asset.source_transform.translation'):
+            validate_asset(broken)
+
+    decomp = copy.deepcopy(asset)
+    decomp['physics']['collision'] = 'convex_decomposition'
+    validate_asset(decomp)
+    decomp['physics']['convex_decomposition'] = {'threshold': 0.03, 'max_convex_hull': 24, 'preprocess_resolution': 80}
+    validate_asset(decomp)
+
+    for field, value, msg in [
+        ('threshold', 0.0, 'convex_decomposition.threshold'),
+        ('threshold', 1.5, 'convex_decomposition.threshold'),
+        ('max_convex_hull', 0, 'convex_decomposition.max_convex_hull'),
+        ('preprocess_resolution', True, 'convex_decomposition.preprocess_resolution'),
+        ('unknown_key', 1, 'asset.physics.convex_decomposition'),
+    ]:
+        bad_decomp = copy.deepcopy(decomp)
+        bad_decomp['physics']['convex_decomposition'] = {field: value}
+        with pytest.raises(ValueError, match=msg):
+            validate_asset(bad_decomp)
+
+    wrong_mode = copy.deepcopy(asset)
+    wrong_mode['physics']['convex_decomposition'] = {'threshold': 0.05}
+    with pytest.raises(ValueError, match='asset.physics: unknown fields'):
+        validate_asset(wrong_mode)
+
+
+def test_support_box_authoring_only_for_rectangular_panels(tmp_path):
+    Usd = pytest.importorskip('pxr.Usd')
+    from pxr import UsdGeom, UsdPhysics
+    from src.sim_assets_tools.usd_geometry import mesh as usd_mesh, stage_at
+    from src.sim_assets_tools.usd_physics import (
+        SUPPORT_BOX_MJC_PRIORITY, SUPPORT_BOX_MJC_SOLIMP, SUPPORT_BOX_MJC_SOLREF, rigid,
+    )
+
+    # 1. Closed rectangular slab -> converted to analytic UsdGeom.Cube at /Asset/Supports/panel_0.
+    box_pts = np.array([
+        [-.7, -.35, .34], [.7, -.35, .34], [.7, .35, .34], [-.7, .35, .34],
+        [-.7, -.35, .375], [.7, -.35, .375], [.7, .35, .375], [-.7, .35, .375],
+    ], dtype=np.float32)
+    box_faces = np.array([
+        [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
+        [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6],
+        [1, 2, 6], [1, 6, 5], [3, 0, 4], [3, 4, 7],
+    ], dtype=np.int32)
+    geom_path = tmp_path / 'rect_geom.usd'
+    g = stage_at(geom_path)
+    usd_mesh(g, '/Asset/Visual', box_pts, box_faces)
+    usd_mesh(g, '/Asset/Collision', box_pts, box_faces).CreatePurposeAttr('guide')
+    usd_mesh(g, '/Asset/Supports/panel_0', box_pts, box_faces).CreatePurposeAttr('guide')
+    g.GetRootLayer().Save()
+    del g
+
+    phys_path = tmp_path / 'rect_phys.usd'
+    p = stage_at(phys_path)
+    p.GetDefaultPrim().GetReferences().AddReference('./' + geom_path.name)
+    rigid(p, {'body_type': 'static', 'collision': 'triangle_mesh', 'friction': 0.6, 'restitution': 0.0}, 'newton')
+    p.GetRootLayer().Save()
+    del p
+
+    reopened = Usd.Stage.Open(str(phys_path))
+    panel = reopened.GetPrimAtPath('/Asset/Supports/panel_0')
+    assert panel.IsA(UsdGeom.Cube)
+    assert panel.HasAPI(UsdPhysics.CollisionAPI)
+    assert panel.GetAttribute('mjc:priority').Get() == SUPPORT_BOX_MJC_PRIORITY
+    assert tuple(panel.GetAttribute('mjc:solref').Get()) == pytest.approx(SUPPORT_BOX_MJC_SOLREF)
+    assert list(panel.GetAttribute('mjc:solimp').Get()) == pytest.approx(SUPPORT_BOX_MJC_SOLIMP)
+
+    # 2. Circular disc (vol/bbox ~ pi/4 < 0.95) -> stays UsdGeom.Mesh.
+    angles = np.linspace(0, 2 * math.pi, 32, endpoint=False)
+    ring_bot = np.column_stack([0.5 * np.cos(angles), 0.5 * np.sin(angles), np.full(32, -0.002)])
+    ring_top = np.column_stack([0.5 * np.cos(angles), 0.5 * np.sin(angles), np.full(32, 0.002)])
+    disc_pts = np.vstack([ring_bot, ring_top, [[0, 0, -0.002], [0, 0, 0.002]]]).astype(np.float32)
+    c_bot, c_top = 64, 65
+    disc_faces = []
+    for i in range(32):
+        j = (i + 1) % 32
+        disc_faces.extend([[c_bot, j, i], [c_top, 32 + i, 32 + j], [i, j, 32 + j], [i, 32 + j, 32 + i]])
+    disc_faces = np.asarray(disc_faces, dtype=np.int32)
+    dgeom = tmp_path / 'disc_geom.usd'
+    dg = stage_at(dgeom)
+    usd_mesh(dg, '/Asset/Visual', disc_pts, disc_faces)
+    usd_mesh(dg, '/Asset/Collision', disc_pts, disc_faces).CreatePurposeAttr('guide')
+    usd_mesh(dg, '/Asset/Supports/panel_0', disc_pts, disc_faces).CreatePurposeAttr('guide')
+    dg.GetRootLayer().Save()
+    del dg
+
+    dphys = tmp_path / 'disc_phys.usd'
+    dp = stage_at(dphys)
+    dp.GetDefaultPrim().GetReferences().AddReference('./' + dgeom.name)
+    rigid(dp, {'body_type': 'static', 'collision': 'triangle_mesh', 'friction': 0.6, 'restitution': 0.0}, 'newton')
+    dp.GetRootLayer().Save()
+    del dp
+
+    reopened_disc = Usd.Stage.Open(str(dphys))
+    dpanel = reopened_disc.GetPrimAtPath('/Asset/Supports/panel_0')
+    assert dpanel.IsA(UsdGeom.Mesh)
+    assert not dpanel.IsA(UsdGeom.Cube)
+
+
+def test_convex_decomposition_authoring_and_inspect_physics(tmp_path):
+    Usd = pytest.importorskip('pxr.Usd')
+    pytest.importorskip('coacd')
+    from pxr import UsdGeom, UsdPhysics
+    from src.sim_assets_tools.build_usd import inspect_physics
+    from src.sim_assets_tools.usd_geometry import mesh as usd_mesh, stage_at
+    from src.sim_assets_tools.usd_physics import rigid
+
+    # Build a watertight L-shaped solid (union of two boxes via simple prism).
+    # 2D L-polygon in XY extruded along Z in [-0.05, 0.05].
+    ring = np.array([
+        [0.0, 0.0], [0.2, 0.0], [0.2, 0.05], [0.05, 0.05], [0.05, 0.2], [0.0, 0.2],
+    ], dtype=np.float32)
+    bot = np.column_stack([ring, np.full(6, -0.05, dtype=np.float32)])
+    top = np.column_stack([ring, np.full(6, 0.05, dtype=np.float32)])
+    pts = np.vstack([bot, top])
+    # Triangulate L-polygon into 4 triangles (2 rectangles).
+    top_tris = [[6, 7, 8], [6, 8, 9], [6, 9, 10], [6, 10, 11]]
+    bot_tris = [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 5, 4]]
+    side_tris = []
+    for i in range(6):
+        j = (i + 1) % 6
+        side_tris.extend([[i, j, 6 + j], [i, 6 + j, 6 + i]])
+    faces = np.asarray(top_tris + bot_tris + side_tris, dtype=np.int32)
+
+    geom_path = tmp_path / 'lshape_geom.usd'
+    g = stage_at(geom_path)
+    g.GetDefaultPrim().SetCustomDataByKey('source_sha256', 'a' * 64)
+    usd_mesh(g, '/Asset/Visual', pts, faces)
+    usd_mesh(g, '/Asset/Collision', pts, faces).CreatePurposeAttr('guide')
+    g.GetRootLayer().Save()
+    del g
+
+    material = {
+        'body_type': 'dynamic', 'collision': 'convex_decomposition',
+        'convex_decomposition': {'threshold': 0.05, 'max_convex_hull': 8, 'preprocess_resolution': 30},
+        'mass': 0.1, 'friction': 0.6, 'restitution': 0.0,
+    }
+    phys_path = tmp_path / 'lshape_default_newton_phys.usd'
+    p = stage_at(phys_path)
+    p.GetDefaultPrim().GetReferences().AddReference('./' + geom_path.name)
+    rigid(p, material, 'newton')
+    p.GetRootLayer().Save()
+    del p
+
+    record = {
+        'kind': 'none', 'body_type': 'dynamic', 'default_variant': 'default',
+        'source': {'sha256': 'a' * 64}, 'geometry': {'path': geom_path.name},
+        'physics': {'default': {'newton': {'material': material}}},
+    }
+    inspect_physics(phys_path, record, 'newton', 'default')
+
+    reopened = Usd.Stage.Open(str(phys_path))
+    assert not reopened.GetPrimAtPath('/Asset/Collision').IsActive()
+    parts = [c for c in reopened.GetPrimAtPath('/Asset/CollisionParts').GetChildren() if c.IsActive()]
+    assert 2 <= len(parts) <= 8
+    for part in parts:
+        assert part.IsA(UsdGeom.Mesh) and part.HasAPI(UsdPhysics.CollisionAPI)
+        assert UsdPhysics.MeshCollisionAPI(part).GetApproximationAttr().Get() == 'convexHull'
+
+
+def test_mjwarp_solver_allocates_large_buffers_for_convex_decomposition():
+    pytest.importorskip('isaaclab_newton')
+    from src.simulation_config.physics_preset import _mjwarp_solver
+    plain = _mjwarp_solver([{'asset': {'kind': 'none', 'physics': {'collision': 'convex_hull'}}}])
+    decomp = _mjwarp_solver([{'asset': {'kind': 'none', 'physics': {'collision': 'convex_decomposition'}}}])
+    sdf = _mjwarp_solver([{'asset': {'kind': 'none', 'physics': {'collision': 'sdf'}}}])
+    assert (plain.njmax, plain.nconmax) == (2048, 512)
+    assert (decomp.njmax, decomp.nconmax) == (4096, 1024)
+    assert (sdf.njmax, sdf.nconmax) == (4096, 1024)
+    assert plain.integrator == 'implicit'
+
+
 def test_usd_authoring_independent_bodies_and_open_vessel_collision(tmp_path):
     Usd = pytest.importorskip('pxr.Usd')
-    PhysxSchema = pytest.importorskip('pxr.PhysxSchema')
-    from pxr import UsdGeom, UsdPhysics
+    from pxr import Gf, UsdGeom, UsdPhysics
     stage = Usd.Stage.CreateInMemory()
     objects = resolve_scene_objects(real_scene())[0]
     for item in objects:
@@ -483,15 +681,54 @@ def test_usd_authoring_independent_bodies_and_open_vessel_collision(tmp_path):
     table = stage.GetPrimAtPath('/World/SceneObjects/table')
     pen = stage.GetPrimAtPath('/World/SceneObjects/pen')
     holder = stage.GetPrimAtPath('/World/SceneObjects/penholder')
-    assert not table.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert table.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert UsdPhysics.RigidBodyAPI(table).GetKinematicEnabledAttr().Get() is True
     assert pen.HasAPI(UsdPhysics.RigidBodyAPI) and holder.HasAPI(UsdPhysics.RigidBodyAPI)
     assert pen.GetParent() == table.GetParent() == holder.GetParent()
+
+    # Tabletop support panel is authored as an analytic Cube collider with priority=2.
+    table_panel = stage.GetPrimAtPath('/World/SceneObjects/table/Supports/panel_0')
+    assert table_panel.IsA(UsdGeom.Cube)
+    assert table_panel.HasAPI(UsdPhysics.CollisionAPI)
+    assert table_panel.GetAttribute('mjc:priority').Get() == 2
+
+    # Penholder preserves its open vessel cavity either via Newton SDF or offline CoACD hulls.
     collision = stage.GetPrimAtPath('/World/SceneObjects/penholder/Collision')
-    assert UsdPhysics.MeshCollisionAPI(collision).GetApproximationAttr().Get() == 'sdf'
-    assert PhysxSchema.PhysxSDFMeshCollisionAPI(collision).GetSdfResolutionAttr().Get() == 256
-    # Collision topology is the original vessel, without a generated cap/hull.
+    if collision.IsActive():
+        assert 'NewtonSDFCollisionAPI' in collision.GetMetadata('apiSchemas').GetAppliedItems()
+        assert UsdPhysics.MeshCollisionAPI(collision).GetApproximationAttr().Get() == 'none'
+        parts = [collision]
+    else:
+        parts_root = stage.GetPrimAtPath('/World/SceneObjects/penholder/CollisionParts')
+        parts = [child for child in parts_root.GetChildren() if child.IsActive()] if parts_root else []
+        assert 4 <= len(parts) <= 64
     visual = UsdGeom.Mesh(holder.GetChild('Visual'))
-    assert len(UsdGeom.Mesh(collision).GetFaceVertexCountsAttr().Get()) == len(visual.GetFaceVertexCountsAttr().Get())
+    visual_points = np.asarray(visual.GetPointsAttr().Get())
+    low, high = visual_points.min(0), visual_points.max(0)
+
+    all_points = []
+    center = (low + high) / 2
+    origin = Gf.Vec3d(float(center[0]), float(center[1]), float(high[2]) + .001)
+    ray = Gf.Ray(origin, Gf.Vec3d(0, 0, -1))
+    distances = []
+    for part in parts:
+        assert part.HasAPI(UsdPhysics.CollisionAPI)
+        expected_approx = 'none' if part == collision else 'convexHull'
+        assert UsdPhysics.MeshCollisionAPI(part).GetApproximationAttr().Get() == expected_approx
+        mesh = UsdGeom.Mesh(part)
+        counts = mesh.GetFaceVertexCountsAttr().Get()
+        assert counts and set(counts) == {3}
+        pts = np.asarray(mesh.GetPointsAttr().Get())
+        all_points.append(pts)
+        vertices = [Gf.Vec3d(float(pt[0]), float(pt[1]), float(pt[2])) for pt in pts]
+        for i, j, k in np.asarray(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3):
+            hit, distance, _, _ = ray.Intersect(vertices[i], vertices[j], vertices[k])
+            if hit:
+                distances.append(distance)
+    combined_pts = np.concatenate(all_points, axis=0)
+    np.testing.assert_allclose([combined_pts.min(0), combined_pts.max(0)], [low, high], atol=2e-3, rtol=0)
+    # A ray down the center must enter the cavity and hit its floor below mid-height.
+    assert distances and origin[2] - min(distances) < center[2]
     assert not list(tmp_path.iterdir())
 
 
@@ -537,11 +774,234 @@ def test_static_evidence_reads_current_stage_transform(monkeypatch):
     table = UsdGeom.Xform.Define(stage,'/World/SceneObjects/table')
     translate = table.AddTranslateOp()
     translate.Set(Gf.Vec3d(1,2,3))
+    table.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Quatd(0.7071067811865476, 0, 0, 0.7071067811865476))
+    table.AddScaleOp().Set(Gf.Vec3f(0.8857142857142858, 0.8857142857142858, 1.0))
     omni = ModuleType('omni'); usd = ModuleType('omni.usd'); omni.usd = usd
     usd.get_context = lambda: SimpleNamespace(get_stage=lambda:stage)
     monkeypatch.setitem(sys.modules,'omni',omni)
     monkeypatch.setitem(sys.modules,'omni.usd',usd)
     runtime = {'static':{'table':'/World/SceneObjects/table'},'dynamic':{}}
-    assert read_scene_object_states({},runtime)['table']['pose_world'][:3] == [1,2,3]
+    pose = read_scene_object_states({},runtime)['table']['pose_world']
+    assert pose[:3] == [1,2,3]
+    assert pose[3:] == pytest.approx([0.7071067811865476, 0.0, 0.0, 0.7071067811865476], abs=1e-6)
     translate.Set(Gf.Vec3d(4,5,6))
     assert read_scene_object_states({},runtime)['table']['pose_world'][:3] == [4,5,6]
+
+
+def test_material_override_clearcoat_base_color_and_normal_repair(tmp_path):
+    Usd = pytest.importorskip('pxr.Usd')
+    from pxr import UsdGeom, UsdShade
+    from src.sim_assets_tools.usd_geometry import write_geometry
+
+    # Reject invalid clearcoat, base_color_scale, and base_color_matrix values.
+    for bad in (
+        {'clearcoat': -0.1}, {'clearcoat': 1.2}, {'clearcoat_roughness': True},
+        {'base_color_scale': [-0.1, 1.0, 1.0]}, {'base_color_scale': [1.0, 1.0]},
+        {'base_color_matrix': [[1, 0, 0]] * 2},
+    ):
+        asset = profile(tmp_path / 'bad.glb')
+        asset['material'] = bad
+        with pytest.raises(ValueError, match='asset.material'):
+            validate_asset(asset)
+
+    # Build a GLB with a material containing clearcoat, zero-length normal, and baseColorFactor.
+    verts = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype='<f4')
+    norms = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 2]], dtype='<f4')
+    binary = verts.tobytes() + norms.tobytes()
+    doc = {
+        'asset': {'version': '2.0'},
+        'buffers': [{'byteLength': len(binary)}],
+        'bufferViews': [
+            {'buffer': 0, 'byteOffset': 0, 'byteLength': len(verts.tobytes())},
+            {'buffer': 0, 'byteOffset': len(verts.tobytes()), 'byteLength': len(norms.tobytes())},
+        ],
+        'accessors': [
+            {'bufferView': 0, 'componentType': 5126, 'count': 3, 'type': 'VEC3'},
+            {'bufferView': 1, 'componentType': 5126, 'count': 3, 'type': 'VEC3'},
+        ],
+        'materials': [{
+            'name': 'GlossyRed',
+            'pbrMetallicRoughness': {'baseColorFactor': [0.5, 0.2, 0.1, 1.0], 'roughnessFactor': 0.2, 'metallicFactor': 0.0},
+            'extensions': {'KHR_materials_clearcoat': {'clearcoatFactor': 0.3, 'clearcoatRoughnessFactor': 0.2}},
+        }],
+        'meshes': [{'primitives': [{'attributes': {'POSITION': 0, 'NORMAL': 1}, 'material': 0}]}],
+        'nodes': [{'mesh': 0, 'name': 'tri'}],
+        'scenes': [{'nodes': [0]}],
+    }
+    encoded = json.dumps(doc).encode()
+    encoded += b' ' * (-len(encoded) % 4)
+    glb_path = tmp_path / 'mat_test.glb'
+    data = (struct.pack('<4sII', b'glTF', 2, 28 + len(encoded) + len(binary))
+            + struct.pack('<II', len(encoded), 0x4e4f534a) + encoded
+            + struct.pack('<II', len(binary), 0x004e4942) + binary)
+    glb_path.write_bytes(data)
+    asset = {
+        'name': 'mat_test',
+        'source': {'path': str(glb_path), 'sha256': hashlib.sha256(data).hexdigest()},
+        'source_transform': {'quaternion_wxyz': [1, 0, 0, 0], 'scale': [1, 1, 1]},
+        'material': {
+            'roughness': 0.65,
+            'clearcoat': 0.0,
+            'base_color_scale': [0.5, 1.0, 2.0],
+        },
+        'physics': {'body_type': 'static', 'collision': 'triangle_mesh'},
+    }
+    validate_asset(asset)
+    out = tmp_path / 'mat_test_geom.usd'
+    write_geometry(out, asset, 'none')
+    stage = Usd.Stage.Open(str(out))
+    shader = UsdShade.Shader(stage.GetPrimAtPath('/Asset/Materials/m_0_0/Surface'))
+    assert shader.GetInput('roughness').Get() == pytest.approx(0.65)
+    assert not shader.GetInput('clearcoat')
+    assert tuple(shader.GetInput('diffuseColor').Get()) == pytest.approx((0.25, 0.2, 0.2))
+    out_normals = np.asarray(UsdGeom.Mesh.Get(stage, '/Asset/Visual').GetNormalsAttr().Get(), dtype=float)
+    np.testing.assert_allclose(np.linalg.norm(out_normals, axis=1), 1.0, atol=1e-5)
+
+
+def test_build_convex_hull_preserves_aabb_and_caps_vertices():
+    from src.sim_assets_tools.usd_physics import _build_convex_hull
+
+    rng = np.random.default_rng(7)
+    # High-poly sphere point cloud (2,000 points) on radius 0.05 m.
+    raw = rng.normal(size=(2000, 3))
+    raw /= np.linalg.norm(raw, axis=1, keepdims=True)
+    raw *= 0.05
+    # Add exact axis poles so AABB is [-0.05, 0.05]^3.
+    poles = np.array([[.05,0,0],[-.05,0,0],[0,.05,0],[0,-.05,0],[0,0,.05],[0,0,-.05]])
+    pts = np.vstack([raw, poles])
+    verts, faces = _build_convex_hull(pts, max_verts=64)
+    assert len(verts) <= 64
+    assert len(faces) >= 4
+    np.testing.assert_allclose(verts.min(0), [-0.05, -0.05, -0.05], atol=1e-9)
+    np.testing.assert_allclose(verts.max(0), [0.05, 0.05, 0.05], atol=1e-9)
+    # Outward winding check.
+    centroid = verts.mean(0)
+    v0, v1, v2 = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
+    assert np.all(np.einsum('ij,ij->i', np.cross(v1 - v0, v2 - v0), v0 - centroid) >= -1e-12)
+
+
+def test_rolling_friction_condim_and_contact_solref_validation_and_usd_authoring(tmp_path):
+    Usd = pytest.importorskip('pxr.Usd')
+    from pxr import UsdGeom, UsdShade
+    from src.sim_assets_tools.build_usd import inspect_physics
+    from src.sim_assets_tools.usd_physics import SUPPORT_BOX_MJC_PRIORITY, rigid
+    from src.simulation_config.scene_assets import validate_asset
+
+    base = profile(tmp_path / 'pen.glb')
+    base['physics'].update({
+        'friction': 0.8, 'restitution': 0.0, 'condim': 6,
+        'rolling_friction': 0.002, 'torsional_friction': 0.005,
+        'contact_solref': [0.01, 1.0],
+    })
+    validate_asset(base)
+    for bad_patch in (
+        {'condim': 5}, {'rolling_friction': -0.1}, {'torsional_friction': float('nan')},
+        {'contact_solref': [0.0, 1.0]}, {'max_hull_vertices': 3},
+    ):
+        bad = {**base, 'physics': {**base['physics'], **bad_patch}}
+        with pytest.raises(ValueError):
+            validate_asset(bad)
+
+    geom = tmp_path / 'pen_geom.usd'
+    gstage = Usd.Stage.CreateNew(str(geom))
+    groot = UsdGeom.Xform.Define(gstage, '/Asset').GetPrim()
+    gstage.SetDefaultPrim(groot)
+    groot.SetCustomDataByKey('source_sha256', base['source']['sha256'])
+    mesh = UsdGeom.Mesh.Define(gstage, '/Asset/Collision')
+    mesh.CreatePointsAttr([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)])
+    mesh.CreateFaceVertexCountsAttr([3, 3, 3, 3])
+    mesh.CreateFaceVertexIndicesAttr([0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3])
+    gstage.GetRootLayer().Save()
+
+    stage = Usd.Stage.CreateNew(str(tmp_path / 'pen_phys.usd'))
+    root = UsdGeom.Xform.Define(stage, '/Asset').GetPrim()
+    stage.SetDefaultPrim(root)
+    root.GetReferences().AddReference('./' + geom.name)
+    rigid(stage, base['physics'], 'newton')
+    stage.GetRootLayer().Save()
+
+    reopened = Usd.Stage.Open(str(tmp_path / 'pen_phys.usd'))
+    col = reopened.GetPrimAtPath('/Asset/Collision')
+    assert col.GetAttribute('mjc:condim').Get() == 6
+    assert col.GetAttribute('mjc:priority').Get() >= SUPPORT_BOX_MJC_PRIORITY
+    assert tuple(col.GetAttribute('mjc:solref').Get()) == pytest.approx((0.01, 1.0))
+    mat = UsdShade.MaterialBindingAPI(col).ComputeBoundMaterial('physics')[0].GetPrim()
+    assert 'NewtonMaterialAPI' in mat.GetMetadata('apiSchemas').GetAppliedItems()
+    assert mat.GetAttribute('newton:rollingFriction').Get() == pytest.approx(0.002)
+    assert mat.GetAttribute('newton:torsionalFriction').Get() == pytest.approx(0.005)
+    inspect_physics(tmp_path / 'pen_phys.usd', {
+        'kind': 'none', 'body_type': 'dynamic', 'source': base['source'],
+        'geometry': {'path': geom.name},
+        'physics': {'default': {'newton': {'material': base['physics']}}},
+    }, 'newton', 'default')
+
+
+def test_author_s1_gripper_linkage_writes_mj_eq_joint_constraints():
+    Usd = pytest.importorskip('pxr.Usd')
+    from pxr import UsdGeom, UsdPhysics
+    from src.sim_assets_tools.newton_robot import (
+        GRIPPER_LINKAGE_EQ_SOLIMP, GRIPPER_LINKAGE_EQ_SOLREF, author_s1_gripper_linkage,
+    )
+
+    stage = Usd.Stage.CreateInMemory()
+    root = UsdGeom.Xform.Define(stage, '/World/astribot_whole_body').GetPrim()
+    UsdGeom.Xform.Define(stage, '/World/astribot_whole_body/joints')
+    for side in ('left', 'right'):
+        for suf in ('L1', 'R1', 'L11', 'R11', 'L2', 'R2'):
+            UsdPhysics.RevoluteJoint.Define(stage, f'/World/astribot_whole_body/joints/astribot_gripper_{side}_joint_{suf}')
+
+    authored = author_s1_gripper_linkage(root, overwrite=True)
+    assert len(authored) == 10
+    for side in ('left', 'right'):
+        r1 = stage.GetPrimAtPath(f'/World/astribot_whole_body/joints/astribot_gripper_{side}_joint_R1')
+        l11 = stage.GetPrimAtPath(f'/World/astribot_whole_body/joints/astribot_gripper_{side}_joint_L11')
+        r11 = stage.GetPrimAtPath(f'/World/astribot_whole_body/joints/astribot_gripper_{side}_joint_R11')
+        assert 'NewtonMimicAPI' in r1.GetMetadata('apiSchemas').GetAppliedItems()
+        assert 'MjcEqualityJointAPI' in r1.GetMetadata('apiSchemas').GetAppliedItems()
+        assert str(r1.GetRelationship('newton:mimicJoint').GetTargets()[0]).endswith(f'_{side}_joint_L1')
+        assert r1.GetAttribute('newton:mimicCoef1').Get() == pytest.approx(-1.0)
+        assert l11.GetAttribute('newton:mimicCoef1').Get() == pytest.approx(-1.0)
+        assert str(r11.GetRelationship('newton:mimicJoint').GetTargets()[0]).endswith(f'_{side}_joint_R1')
+        assert list(r1.GetAttribute('mjc:solref').Get()) == pytest.approx(list(GRIPPER_LINKAGE_EQ_SOLREF))
+        assert list(r1.GetAttribute('mjc:solimp').Get()) == pytest.approx(list(GRIPPER_LINKAGE_EQ_SOLIMP))
+    # Idempotent overwrite=False preserves existing authored constraints.
+    assert author_s1_gripper_linkage(root, overwrite=False) == []
+
+
+def test_portable_assets_root_resolution_and_subpart_dedup(tmp_path, monkeypatch):
+    from src.sim_assets_tools.build_usd import profiles
+    from src.simulation_config import asset_catalog
+    from src.simulation_config.scene_assets import _asset_profile, resolve_asset_source
+
+    ext_root = tmp_path / 'ext_assets'
+    (ext_root / 'parts').mkdir(parents=True)
+    (ext_root / 'usd').mkdir(parents=True)
+    main_glb = ext_root / 'item.glb'
+    sub_glb = ext_root / 'parts' / 'item_col.glb'
+    usd_web = ext_root / 'usd' / 'item_web.glb'
+    h_main = write_glb(main_glb, [[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    h_sub = write_glb(sub_glb, [[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    write_glb(usd_web, [[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    monkeypatch.setattr(asset_catalog, 'ASSETS_ROOT', ext_root)
+
+    cfg_dir = tmp_path / 'config_assets'
+    cfg_dir.mkdir()
+    spec = {
+        'name': 'item',
+        'source': {'path': 'item.glb', 'sha256': h_main},
+        'source_transform': {'quaternion_wxyz': [1, 0, 0, 0], 'scale': [1, 1, 1]},
+        'physics': {
+            'body_type': 'kinematic', 'collision': 'custom_parts',
+            'collision_parts': [{'name': 'p0', 'path': 'parts/item_col.glb', 'sha256': h_sub, 'collision': 'convex_hull'}],
+        },
+    }
+    (cfg_dir / 'item.json').write_text(json.dumps(spec))
+
+    # Relative path falls back to ASSETS_ROOT when not beside JSON.
+    assert resolve_asset_source('item.glb', cfg_dir) == str(main_glb.resolve())
+    resolved = _asset_profile(spec, cfg_dir)
+    assert resolved['source']['path'] == str(main_glb.resolve())
+    assert resolved['physics']['collision_parts'][0]['path'] == str(sub_glb.resolve())
+    # profiles() must not discover sub-part GLBs or usd/ artifacts as extra standalone assets.
+    found = profiles(cfg_dir, ext_root)
+    assert list(found.keys()) == ['item']

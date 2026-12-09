@@ -1,0 +1,43 @@
+# Blue microfiber towel on the shared evaluation bench. See the asset profile for measured dimensions.
+schema_version: 4
+kind: evaluation
+name: blue_microfiber_towel
+robot:
+  ref: ../../robots/astribot_s1.json
+robot_placement:
+  ref: ../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../scenes/fixed_eval_table.yaml
+  overrides:
+    name: blue_microfiber_towel
+    objects:
+      table:
+        placement: {xy: [0.625, 0]}
+      towel:
+        roles: [handled_object]
+        asset: {id: blue_microfiber_towel, variant: dry}
+        placement:
+          frame: table.tabletop
+          # Fitted from calibrated homography against the 1.24 x 0.62 m white panel.
+          xy: [0.020, 0.070]
+          # Lay the long side along the table long axis with -1.7 deg photo tilt.
+          quaternion_wxyz: [0.7177019801383155, 0, 0, 0.6963503914736755]
+          grounding: geometry_min
+          clearance: 0.004
+task:
+  name: blue_microfiber_towel
+  instruction: 将蓝色超细纤维毛巾放置于桌面。
+  initial_pose:
+    # Real eval head/torso/arm posture matching the station head-camera view.
+    joint_targets_rad:
+      astribot_torso: [0.4070776019897461, -0.9652944063720703, 0.6342440291137695, 0.023360054870605468]
+      astribot_arm_left: [0.07397337481689453, 0.07468880072021485, -1.249786018310547, 1.6208319696044922, -0.39032339080810546, -0.2257743364868164, 0.24581572027587892]
+      astribot_arm_right: [-0.15746309124755858, 0.08860318133544923, 1.2638854842529297, 1.6495128425292969, 0.29343968963623046, -0.16732722039794923, -0.29330330499267576]
+      astribot_head: [0.005, 0.955]
+    gripper_percent: {left: 0, right: 0}
+  reset: null
+  success: {predicates: []}
+runtime:
+  simulation: {physics_preset: newton, dt: 0.01, physics_substeps: 4, frame_skip: 1}
+  evaluation: {episodes: 1, max_steps: 2000, seed: 0}
+output: {root: outputs/evaluation/blue_microfiber_towel}

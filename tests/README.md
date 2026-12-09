@@ -142,10 +142,12 @@ The geometry and runtime-state coverage is split by dependency:
   and measured world-to-base conversion methods without starting ROS or Isaac.
 - `test_scene_assets.py` uses synthetic GLBs for axis/scale/support geometry,
   nested references and usable tabletop bounds. Actual asset checks skip when the
-  configured source GLBs are absent. The USD authoring case additionally requires
-  Isaac Kit's `pxr.PhysxSchema`; run it separately in that environment to verify
-  independent rigid bodies and the holder's SDF collision. A CPU-only skip of
-  this case is not evidence that PhysX authoring or simulation passed.
+  configured source GLBs are absent. With OpenUSD and the published Newton catalog,
+  the authoring case checks the kinematic table, independent rigid bodies and
+  the holder's SDF schema and resolution.
+- `test_grasp_diagnostics.py` checks MJWarp contact orientation, normal and
+  tangential force, buffer limits and per-environment cloth proximity using
+  synthetic contact buffers and nodal positions.
 - `test_grounded_capture_extraction.py` runs synthetic, explicitly marked mock
   captures through real CPU USD FK, GLB export and schema-5 publication. It checks
   nonzero translation/yaw, preservation of a measured pose offset, rejection of
@@ -168,9 +170,8 @@ python -m pytest -o addopts='' -q tests/unit/test_cloth_scene.py \
 These tests cover material rejection, region selection, grasp release on errors,
 nodal reset, physical substep timing, HDF5 pose provenance, camera warping, ambient
 light and empty-success budgets. CPU tensor cases need PyTorch; pose data needs
-PyArrow, and deformable geometry needs SciPy. USD camera checks need `pxr.Usd`;
-PhysX authoring additionally needs Isaac Kit's `pxr.PhysxSchema`. Missing optional
-dependencies are reported as skips. None of these tests establishes GPU settling,
+PyArrow, and deformable geometry needs SciPy. USD camera and collision checks
+use the OpenUSD Python bindings. Missing optional dependencies are reported as skips. None of these tests establishes GPU settling,
 robot grasping or policy success.
 
 ### Published USD asset integration
@@ -186,16 +187,16 @@ Run each command from the repository root. Each invocation owns its launcher.
 ```bash
 source env.sh
 export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=187
-python -m tests.integration.usd_towel_eval physx_xpbd
+python -m tests.integration.usd_towel_eval newton
 python -m tests.integration.usd_towel_eval newton_vbd --variant wet
 export ROS_DOMAIN_ID=185
 python -m tests.integration.usd_scene_eval classification newton_vbd
-python -m tests.integration.usd_scene_eval fold physx_xpbd
+python -m tests.integration.usd_scene_eval fold newton
 ```
 
 The towel checks the first step and settled height, layer separation after folding,
-S1 head movement and repeated seeded reset with the GLB reader disabled. Newton
-also checks cloth contacts against moving S1 jaw colliders. `--cameras` checks
+S1 head movement and repeated seeded reset with the GLB reader disabled. Both
+presets check cloth contacts against moving S1 jaw colliders. `--cameras` checks
 decoding of all three managed RGB snapshots. The classification fixture checks the
 seven movable objects after forty control periods. The folding fixture uses the
 task's configured grasp and settling sequence.
@@ -207,7 +208,7 @@ their source GLBs, adds a material and exercises failed-build rollback.
 ```bash
 fixture_dir=$(mktemp -d)
 python -m tests.integration.usd_deformable_smoke prepare "$fixture_dir"
-python -m tests.integration.usd_deformable_smoke physx_xpbd "$fixture_dir"
+python -m tests.integration.usd_deformable_smoke newton "$fixture_dir"
 python -m tests.integration.usd_deformable_smoke newton_vbd "$fixture_dir"
 ```
 

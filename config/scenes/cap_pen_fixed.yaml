@@ -6,7 +6,6 @@ overrides:
       asset:
         id: whiteboard_pen_nocap
       roles: [handled_object]
-      scale: [0.127, 0.127, 0.127]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -15,12 +14,11 @@ overrides:
       asset:
         id: bigai
       roles: [handled_object]
-      scale: [0.045, 0.045, 0.045]
       placement:
         frame: table.tabletop
         grounding: geometry_min
         clearance: 0.001
     table:
       placement:
-        xy: [0.63158, 0.02604]
-        quaternion_wxyz: [0.70782455, 0.0, 0.0, 0.706388283]
+        xy: [0.6264, 0.0298]
+        quaternion_wxyz: [0.70480494, 0.0, 0.0, 0.70940115]

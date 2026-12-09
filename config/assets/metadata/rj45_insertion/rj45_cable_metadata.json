@@ -1,0 +1,261 @@
+{
+  "units": "meters, kilograms, seconds, radians unless qualified",
+  "frames": {
+    "P": "Nose centre; +Y insertion, +X latch, +Z contact-array width",
+    "T": "Tail cable attachment; tail extends along -Y",
+    "seated_P_in_S_m": [
+      0,
+      0.0145,
+      0
+    ],
+    "seated_rotation_xyzw": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "glb": "Right-handed Y-up meters. (x,y,z) Blender -> (x,z,-y) glTF. Inverse: (x,-z,y).",
+    "validation": "Collider GLB indices audited directly; all collider vertices verified after GLB import and metric Z-up USD export."
+  },
+  "plug_tongue": {
+    "width_z_mm": 11.68,
+    "thickness_x_mm": 6.6,
+    "tongue_length_y_mm": 14.0,
+    "nose_chamfer_mm": 0.45,
+    "contact_pitch_mm": 1.02,
+    "num_contacts": 8
+  },
+  "latch": {
+    "pivot_m": [
+      0.0033,
+      -0.0022,
+      0
+    ],
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "inward_angle_deg": -12.9,
+    "shoulder_relaxed_outer_x_mm": 6.4,
+    "free_tip_relaxed_outer_x_mm": 7.205,
+    "deflected_min_x_mm": 3.3,
+    "deflected_max_x_mm": 4.973329,
+    "lower_throat_clearance_x_mm": 0.226671,
+    "hood_and_body_sweep_samples": 130,
+    "hinge_contact_tolerance_mm": 2e-05,
+    "body_and_hood_sweep_passed": true,
+    "seated_socket_release_sweep_passed": true,
+    "seated_socket_release_samples": 130,
+    "relaxed_and_deflected_seated_fit_passed": true,
+    "backstop_clearance_mm": 1.0
+  },
+  "cable": {
+    "num_segments": 8,
+    "segment_length_m": 0.01875,
+    "radius_m": 0.00275,
+    "free_length_m": 0.15,
+    "cable_start_y_m": -0.0395,
+    "tail_attach_y_m": -0.1895,
+    "segment_centers_y_m": [
+      -0.048875,
+      -0.06762499999999999,
+      -0.08637500000000001,
+      -0.105125,
+      -0.12387499999999999,
+      -0.142625,
+      -0.161375,
+      -0.180125
+    ],
+    "joint_anchors_y_m": [
+      -0.0395,
+      -0.058249999999999996,
+      -0.077,
+      -0.09575,
+      -0.11449999999999999,
+      -0.13325,
+      -0.152,
+      -0.17075,
+      -0.1895
+    ],
+    "mesh_rest_span_m": 0.01875,
+    "articulated_morph": "Articulated joint overlap",
+    "articulated_morph_weight": 1,
+    "articulation": "Enable the link morph for spherical ends centred on the joint planes. For collision use native Y capsules of total length 18.75 mm; hemisphere centres at +/-6.625 mm. Disable adjacent-link collisions.",
+    "showcase_arc_length_m": 0.149999971110324,
+    "showcase_tail_frame_translation_m": [
+      -6.7927078343927866e-06,
+      -0.18777552795410157,
+      0.000899998962879181
+    ]
+  },
+  "tail": {
+    "tail_attach_y_m": -0.1895,
+    "boot_length_mm": 19,
+    "sleeve_length_mm": 23.5,
+    "sleeve_outer_xz_mm": [
+      10.5,
+      14.0
+    ],
+    "straight_assembly_end_y_m": -0.232
+  },
+  "scheme_a_recommendations": {
+    "basis": "Starting estimates. Rigid parts use uniform density over each collider. The link uses a solid cylinder. Joint gains are per rotational axis.",
+    "body": {
+      "mass_kg": 0.0042,
+      "center_of_mass_m": [
+        0.0001713702715190303,
+        -0.01869173905004339,
+        -2.8977833146937254e-19
+      ],
+      "inertia_at_com_kg_m2": [
+        [
+          4.970886169384332e-07,
+          2.1600617312295508e-09,
+          1.2939579058740176e-24
+        ],
+        [
+          2.1600617312295508e-09,
+          6.384101253781179e-08,
+          1.2084686075625792e-23
+        ],
+        [
+          1.4337278918758612e-24,
+          1.4963947787263766e-23,
+          4.744385201364657e-07
+        ]
+      ]
+    },
+    "latch": {
+      "mass_kg": 8.2e-05,
+      "center_of_mass_m": [
+        0.005117137134027226,
+        -0.00833051744963733,
+        -1.8357079278554852e-19
+      ],
+      "inertia_at_com_kg_m2": [
+        [
+          1.249714198792296e-09,
+          2.277558214261216e-10,
+          -1.2653830082076249e-25
+        ],
+        [
+          2.277558214261216e-10,
+          1.908302856971045e-10,
+          4.503931556931632e-25
+        ],
+        [
+          -8.264939947092605e-26,
+          4.191993910974116e-25,
+          1.1693647517391394e-09
+        ]
+      ]
+    },
+    "tail": {
+      "mass_kg": 0.0054,
+      "center_of_mass_m": [
+        1.0471846585569965e-06,
+        -0.025163850157517383,
+        -2.577911836503515e-20
+      ],
+      "inertia_at_com_kg_m2": [
+        [
+          7.116360722453624e-07,
+          -1.1481421604033733e-10,
+          9.71500147394939e-25
+        ],
+        [
+          -1.1481421604033753e-10,
+          1.1767828418653368e-07,
+          -1.1345018873331566e-23
+        ],
+        [
+          9.478887221654507e-25,
+          -2.3159317460886488e-23,
+          6.775995299506079e-07
+        ]
+      ]
+    },
+    "segment": {
+      "mass_kg": 0.00061,
+      "center_of_mass_m": [
+        0,
+        0,
+        0
+      ],
+      "inertia_diagonal_xyz_kg_m2": [
+        1.9024375e-08,
+        2.3065624999999995e-09,
+        1.9024375e-08
+      ]
+    },
+    "cable_joint": {
+      "type": "ball or translation-locked D6",
+      "rest_angle_rad": 0,
+      "bend_stiffness_Nm_per_rad": 0.004,
+      "bend_damping_Nms_per_rad": 5.5e-05,
+      "twist_stiffness_Nm_per_rad": 0.002,
+      "twist_damping_Nms_per_rad": 3.5e-05
+    },
+    "latch_joint": {
+      "type": "revolute",
+      "limits_deg": [
+        -12.9,
+        0
+      ],
+      "rest_angle_rad": 0,
+      "stiffness_Nm_per_rad": 0.018,
+      "damping_Nms_per_rad": 3.5e-05
+    }
+  },
+  "collider_glb_audits": {
+    "rj45_plug_body_collider.glb": {
+      "vertices": 1206,
+      "triangles": 2408,
+      "boundary_edges": 0,
+      "non_manifold_edges": 0,
+      "wire_edges": 0,
+      "inconsistent_winding_edges": 0,
+      "non_manifold_vertices": 0,
+      "degenerate_triangles": 0,
+      "min_triangle_area_m2": 7.752305464236997e-10,
+      "signed_volume_m3": 3.0342116019179518e-06,
+      "finite_coordinates": true,
+      "one_connected_shell": true,
+      "self_intersections": 0,
+      "passed": true
+    },
+    "rj45_plug_latch_collider.glb": {
+      "vertices": 462,
+      "triangles": 920,
+      "boundary_edges": 0,
+      "non_manifold_edges": 0,
+      "wire_edges": 0,
+      "inconsistent_winding_edges": 0,
+      "non_manifold_vertices": 0,
+      "degenerate_triangles": 0,
+      "min_triangle_area_m2": 2.6422314336471686e-10,
+      "signed_volume_m3": 3.566769355406245e-08,
+      "finite_coordinates": true,
+      "one_connected_shell": true,
+      "self_intersections": 0,
+      "passed": true
+    },
+    "rj45_tail_plug_collider.glb": {
+      "vertices": 1110,
+      "triangles": 2216,
+      "boundary_edges": 0,
+      "non_manifold_edges": 0,
+      "wire_edges": 0,
+      "inconsistent_winding_edges": 0,
+      "non_manifold_vertices": 0,
+      "degenerate_triangles": 0,
+      "min_triangle_area_m2": 8.540723683836404e-11,
+      "signed_volume_m3": 4.762949905734466e-06,
+      "finite_coordinates": true,
+      "one_connected_shell": true,
+      "self_intersections": 0,
+      "passed": true
+    }
+  }
+}

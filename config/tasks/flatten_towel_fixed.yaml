@@ -1,0 +1,6 @@
+ref: initial_poses/real_eval_init_pose.yaml
+overrides:
+  name: flatten_towel
+  instruction: 将桌上的蓝色毛巾摊平。
+  reset: null
+  success: {predicates: []}

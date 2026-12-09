@@ -9,12 +9,12 @@ scene:
     objects:
       pen:
         placement:
-          xy: [-0.4141, 0.2027]
-          quaternion_wxyz: [0.517238862, 0.0, 0.0, 0.855841083]
+          xy: [-0.42445, 0.20622]
+          quaternion_wxyz: [0.510508292, 0.0, 0.0, 0.859872830]
       cap:
         placement:
-          xy: [0.1601, -0.158]
-          quaternion_wxyz: [0.751164429, 0.0, 0.0, -0.660115142]
+          xy: [0.13876, -0.14858]
+          quaternion_wxyz: [0.803247508, 0.0, 0.0, -0.595645398]
 task:
   ref: ../../../../tasks/cap_pen_fixed.yaml
 robot_placement:

@@ -1,0 +1,60 @@
+{
+  "name": "atx_chassis_rj45",
+  "source": {
+    "path": "rj45_insertion/atx_chassis_visual.glb",
+    "sha256": "a64a5ee06faa84280088802644b11a6915c84a23b156206bed78644aec431d20",
+    "description": "Real-scale ATX desktop tower (0.190 x 0.440 x 0.38494 m) with rear I/O shield and precision right-latch RJ45 socket (mouth center [-0.069536, -0.211032, 0.125201] m in Z-up canonical frame). Rotate +90 degrees about X from glTF Y-up into Z-up."
+  },
+  "source_transform": {
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ]
+  },
+  "physics": {
+    "body_type": "kinematic",
+    "collision": "custom_parts",
+    "friction": 0.45,
+    "restitution": 0.0,
+    "collision_parts": [
+      {
+        "name": "body",
+        "path": "rj45_insertion/atx_chassis_body_collider.glb",
+        "sha256": "61fcdb781795e594d43641bb4598e09f7a5f7e48b747af34a56e5ac75c5dcefc",
+        "collision": "box_decomposition",
+        "contact_gap": 0.0002,
+        "contact_margin": 0.0,
+        "friction": 0.45,
+        "restitution": 0.0
+      },
+      {
+        "name": "rj45_socket",
+        "path": "rj45_insertion/atx_chassis_rj45_socket_collider.glb",
+        "sha256": "9ece026fde7fd67e3b7d51e19d421c8df547aa354507df281c3bf9927e3e6831",
+        "collision": "sdf",
+        "sdf_resolution": 128,
+        "sdf_target_voxel_size": 0.0002,
+        "sdf_narrow_band": 0.002,
+        "contact_gap": 0.0001,
+        "contact_margin": 0.0,
+        "friction": 0.15,
+        "restitution": 0.0
+      }
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "units": {
+    "mass": "kg",
+    "friction": "1",
+    "restitution": "1"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "name": "blue_button",
   "source": {
-    "path": "meshes/blue_button_metric.glb",
+    "path": "blue_button_metric.glb",
     "sha256": "6b5046006da6ba5cd9ea8ab64e2c77249b8d7b5612643424ce6de12be8dc8f28",
     "description": "Metric derivative of user GLB: base diameter 0.088 m, black housing plus seat 0.022 m, colored cap 0.013 m. Original materials retained; no actuated button travel."
   },
@@ -16,6 +16,30 @@
       1,
       1,
       1
+    ],
+    "translation": [
+      0,
+      0,
+      -0.0175
+    ]
+  },
+  "material": {
+    "base_color_matrix": [
+      [
+        1.0,
+        0.04,
+        0.045
+      ],
+      [
+        0.0,
+        0.43,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.62
+      ]
     ]
   },
   "physics": {

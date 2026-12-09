@@ -1,0 +1,118 @@
+{
+  "name": "blue_microfiber_towel",
+  "source": {
+    "path": "blue_microfiber_towel.glb",
+    "sha256": "f74e2b0f9c3ede84df0245d94b789193f3f2d256e5b2b830563d1e6b0be4745c",
+    "description": "27.5 x 59.5 cm blue microfiber towel from calibrated head-camera measurements of the unfolded hems in flatten_towel episodes 00 and 02. The 38 x 80 uniform grid has 3,040 vertices and 5,846 alternating triangles. PBR maps carry the short pile and overlock hem. The 2.5 mm material thickness retains the original 20 mm eight-layer measurement."
+  },
+  "source_transform": {
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ]
+  },
+  "geometry": {
+    "meters_per_unit": 1,
+    "surface": {
+      "method": "auto",
+      "max_skin_gap_m": 0.001,
+      "weld_seams": false
+    }
+  },
+  "deformable": {
+    "kind": "surface",
+    "default_variant": "dry",
+    "stiffgipc": {
+      "dry": {
+        "dt": 0.005,
+        "cloth_young_modulus": 160000.0,
+        "bend_young_modulus": 45000.0,
+        "poisson_rate": 0.35,
+        "strain_rate": 20.0,
+        "absolute_dhat": 0.001,
+        "newton_tol": 0.01,
+        "newton_velocity_tol": 0.03,
+        "pcg_tol": 1e-05,
+        "energy_rel_tol": 1e-06,
+        "semi_implicit_enabled": true,
+        "semi_implicit_min_iter": 6,
+        "semi_implicit_beta_tol": 0.002,
+        "friction_anchor": false,
+        "absolute_epsv": 0.005,
+        "jaw_weld_strength": 25.0,
+        "cloth_cloth_mu": 0.37,
+        "cloth_pad_mu": 0.95,
+        "cloth_table_mu": 0.24
+      }
+    },
+    "variants": {
+      "dry": {
+        "areal_density_kg_m2": 0.38,
+        "thickness_m": 0.0025,
+        "youngs_modulus_pa": 100000.0,
+        "poissons_ratio": 0.3,
+        "friction": 1.2,
+        "contact_offset_m": 0.003,
+        "rest_offset_m": 0.00125,
+        "iterations": 32,
+        "self_collision": true,
+        "bend_stiffness_pa": 600.0,
+        "tri_ke_pa": 70000,
+        "tri_ka_pa": 70000,
+        "edge_ke_nm": 0.0022,
+        "bend_damping": 0.035,
+        "elasticity_damping": 0.045,
+        "linear_damping": 2.0,
+        "max_depenetration_velocity": 0.3,
+        "settling_damping": 45.0,
+        "settling_threshold": 0.2,
+        "sleep_threshold": 0.025,
+        "self_collision_filter_distance": 0.004,
+        "collision_pair_update_frequency": 8,
+        "collision_iteration_multiplier": 1,
+        "physx_friction": 0.72,
+        "physx_contact_offset_m": 0.0024,
+        "physx_rest_offset_m": 0.00125,
+        "vbd_particle_radius_m": 0.0015,
+        "vbd_self_contact_radius_m": 0.0025,
+        "vbd_self_contact_margin_m": 0.0045,
+        "vbd_topological_contact_filter_threshold": 1,
+        "vbd_friction": 0.55,
+        "vbd_support_contact_ke": 2500000.0,
+        "vbd_support_contact_kd": 2.0,
+        "tri_kd": 0.0018,
+        "edge_kd": 0.00035,
+        "vbd_pad_contact": true,
+        "vbd_support_friction": 0.45,
+        "vbd_pad_friction": 1.6,
+        "vbd_pad_contact_ke": 400000.0,
+        "vbd_pad_contact_kd": 1.5,
+        "vbd_soft_contact_ke": 10000.0,
+        "vbd_soft_contact_kd": 0.6,
+        "vbd_friction_epsilon": 0.0015
+      },
+      "wet": {
+        "areal_density_kg_m2": 0.9,
+        "thickness_m": 0.0025,
+        "youngs_modulus_pa": 650000.0,
+        "poissons_ratio": 0.3,
+        "friction": 0.85,
+        "contact_offset_m": 0.003,
+        "rest_offset_m": 0.00125,
+        "iterations": 32,
+        "self_collision": true,
+        "bend_stiffness_pa": 6000.0,
+        "tri_ke_pa": 1600,
+        "tri_ka_pa": 1600,
+        "edge_ke_nm": 0.05
+      }
+    }
+  }
+}

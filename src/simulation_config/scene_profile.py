@@ -119,9 +119,9 @@ def build_experiment_simulation_config(resolved):
                           scale=anchor['scale'])
     config.update(camera_names=names, camera_resolutions=resolutions, camera_bodies=bodies,
                   robot_root_path=profile.root_path, scene_simulation=simulation)
+    config['task_scene'] = copy.deepcopy(scene)
     if sections.get('task', {}).get('reset') is not None:
         config['task_reset'] = copy.deepcopy(sections['task']['reset'])
-        config['task_scene'] = copy.deepcopy(scene)
     config['robot_profile'] = profile.as_dict()
     if 'robot_placement' in sections:
         config['robot_placement'] = copy.deepcopy(sections['robot_placement'])

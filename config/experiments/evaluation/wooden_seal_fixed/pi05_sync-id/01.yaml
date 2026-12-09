@@ -10,18 +10,18 @@ scene:
   overrides:
     objects:
       green_left:
-        placement: {xy: [0.3504, 0.0784]}
+        placement: {xy: [0.3523, 0.0919]}
       green_middle:
-        placement: {xy: [-0.0307, 0.1313]}
+        placement: {xy: [-0.0335, 0.1395]}
       green_right:
-        placement: {xy: [-0.3368, 0.1463]}
+        placement: {xy: [-0.3290, 0.1549]}
       blue:
-        placement: {xy: [-0.0478, -0.1372]}
+        placement: {xy: [-0.0424, -0.1196]}
       wooden_seal:
-        placement: {frame: green_left.top, xy: [-0.0037, -0.0039]}
+        placement: {frame: green_left.top, xy: [0.0002, -0.0056]}
 task:
   ref: ../../../../tasks/wooden_seal_fixed.yaml
 runtime:
-  simulation: {physics_preset: physx_xpbd, dt: 0.01, frame_skip: 1}
+  simulation: {physics_preset: newton, dt: 0.01, frame_skip: 1}
   evaluation: {episodes: 1, max_steps: 4000, seed: 0}
 output: {root: outputs/evaluation/wooden_seal_fixed/pi05_sync-id/01}

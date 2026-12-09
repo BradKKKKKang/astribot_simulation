@@ -74,7 +74,7 @@ def main():
     import yaml
     from unittest.mock import patch
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('preset', choices=['physx_xpbd', 'newton_vbd'])
+    p.add_argument('preset', choices=['newton', 'newton_vbd'])
     p.add_argument('--variant', choices=['dry', 'wet'], default='dry')
     p.add_argument('--cameras', action='store_true', help='capture all three eval cameras at reset')
     args = p.parse_args()
@@ -125,7 +125,7 @@ def main():
             restored = env.evaluation_state()['objects']['towel']
             np.testing.assert_allclose(start['pose_world'], restored['pose_world'], atol=1e-4)
             check_fold(env, preset, command)
-            if preset == 'newton_vbd':
+            if preset in ('newton', 'newton_vbd'):
                 env.reset(seed=19)
                 check_jaw_contact(env, command)
             print('PASS towel drop, self-contact, S1 joint response and seeded reset', preset, args.variant, flush=True)

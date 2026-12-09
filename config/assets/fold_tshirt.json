@@ -1,7 +1,7 @@
 {
   "name": "fold_tshirt",
   "source": {
-    "path": "/home/zihengkang/assets/fold_tshirt_cloth.glb",
+    "path": "fold_tshirt_cloth.glb",
     "sha256": "a71f9d8601440e78bdf2894f94af00ebc0e8f175789ec0f75eed9c9948dc6a5c",
     "description": "Metric sewn garment midsurface, 44,568 triangles. Render and simulate the same surface to avoid skinning artifacts."
   },
@@ -37,12 +37,30 @@
         "friction": 1.6,
         "contact_offset_m": 0.003,
         "rest_offset_m": 0.001,
-        "iterations": 32,
+        "iterations": 48,
         "self_collision": true,
         "bend_stiffness_pa": 10000.0,
-        "tri_ke_pa": 500,
-        "tri_ka_pa": 500,
-        "edge_ke_nm": 0.02
+        "tri_ke_pa": 35000.0,
+        "tri_ka_pa": 35000.0,
+        "tri_kd": 0.0006,
+        "edge_ke_nm": 0.00025,
+        "edge_kd": 5e-05,
+        "vbd_pad_contact": true,
+        "vbd_particle_radius_m": 0.0021,
+        "vbd_self_contact_radius_m": 0.0012,
+        "vbd_self_contact_margin_m": 0.0036,
+        "vbd_rest_shape_contact_exclusion_radius_m": 0.005,
+        "vbd_topological_contact_filter_threshold": 2,
+        "vbd_friction": 0.3,
+        "vbd_support_friction": 0.22,
+        "vbd_pad_friction": 2.2,
+        "vbd_support_contact_ke": 2500000.0,
+        "vbd_support_contact_kd": 2.0,
+        "vbd_pad_contact_ke": 500000.0,
+        "vbd_pad_contact_kd": 1.5,
+        "vbd_soft_contact_ke": 100000.0,
+        "vbd_soft_contact_kd": 0.05,
+        "vbd_friction_epsilon": 0.0012
       }
     }
   }

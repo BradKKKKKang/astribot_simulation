@@ -18,6 +18,10 @@ from src.simulation_config.isaac_scene_objects import read_scene_object_states, 
     ('youngs_modulus_pa', 0), ('youngs_modulus_pa', float('nan')), ('poissons_ratio', .5),
     ('density_kg_m3', -1), ('self_collision', 1), ('iterations', True),
     ('iterations', 0), ('rest_offset_m', .01), ('unexpected', ['missing']),
+    ('k_damp', -1), ('k_damp', True), ('k_damp', float('inf')),
+    ('substeps', 0), ('substeps', 1.5), ('substeps', True),
+    ('soft_contact_ke', 0), ('soft_contact_ke', -10), ('soft_contact_kd', -0.01),
+    ('vbd_friction_epsilon', 0), ('vbd_friction_epsilon', -0.001),
 ])
 def test_invalid_soft_material_fails_before_publish(key, value):
     path = Path(__file__).resolve().parents[2] / 'config/assets/wanjuxiong.json'
@@ -25,6 +29,47 @@ def test_invalid_soft_material_fails_before_publish(key, value):
     validate_material('volume', material)
     with pytest.raises(ValueError):
         validate_material('volume', {**material, key: value})
+
+
+def test_newton_volume_physics_config_uses_one_way_substepped_vbd():
+    from src.simulation_config.experiment_config import resolve_experiment
+    from src.simulation_config.physics_preset import physics_config
+    from src.simulation_config.scene_profile import build_experiment_simulation_config
+
+    root = Path(__file__).resolve().parents[2]
+    scene = build_experiment_simulation_config(
+        resolve_experiment(root / 'config/experiments/evaluation/item_classification_fixed/pi05_sync-id/00.yaml')
+    )
+    specs = scene['scene_objects']
+    bear, = (s['asset']['material_config'] for s in specs if s['asset']['kind'] == 'volume')
+    assert 0.0 < bear['poissons_ratio'] < 0.25
+    assert bear['k_damp'] > 0
+    physics = physics_config('newton', specs)
+    assert physics.use_cuda_graph is True
+    assert physics.num_substeps == 1
+    assert physics.soft_contact_cfg.soft_contact_ke == pytest.approx(bear['soft_contact_ke'])
+    assert physics.soft_contact_cfg.soft_contact_kd == pytest.approx(bear['soft_contact_kd'])
+    assert physics.soft_contact_cfg.soft_contact_mu == pytest.approx(bear['friction'])
+    rigid_entry = next(entry for entry in physics.solver_cfg.entries if entry.name == 'rigid')
+    assert rigid_entry.substeps == 4
+    assert rigid_entry.include_body_shapes is False
+    assert rigid_entry.include_static_shapes is False
+    assert rigid_entry.solver_cfg.cone == 'elliptic'
+    assert rigid_entry.solver_cfg.impratio == pytest.approx(10.0)
+    soft_entry = next(entry for entry in physics.solver_cfg.entries if entry.name == 'soft')
+    assert soft_entry.substeps == bear['substeps']
+    assert soft_entry.solver_cfg.iterations == bear['iterations']
+    assert soft_entry.solver_cfg.class_type == 'src.simulation_config.towel_vbd:NewtonPadVBDManager'
+    assert soft_entry.solver_cfg.friction_epsilon == pytest.approx(bear.get('vbd_friction_epsilon', 0.002))
+    proxy, = physics.solver_cfg.proxies
+    assert proxy.proxy_relaxation == 0.0 and proxy.mass_scale == 64.0
+    # Conflicting soft_contact_ke across two volume bodies must fail closed.
+    bear_spec = next(s for s in specs if s['asset']['kind'] == 'volume')
+    dup = copy.deepcopy(bear_spec)
+    dup['name'] = 'bear_copy'
+    dup['asset']['material_config']['soft_contact_ke'] = bear['soft_contact_ke'] * 2
+    with pytest.raises(ValueError, match='Conflicting soft_contact_ke'):
+        physics_config('newton', [*specs, dup])
 
 
 def test_cooking_requires_connected_nondegenerate_volume():
@@ -79,3 +124,47 @@ def test_soft_reset_restores_shape_velocity_free_targets_and_sampled_origin():
     assert state['deformation_rms_m'] < 1e-6
     reset_scene_objects({'soft': body}, runtime)
     assert torch.equal(writes['state'], default)
+
+
+def test_local_world_offsets_ignores_visual_only_static_shapes():
+    newton = pytest.importorskip('newton')
+    from src.simulation_config.towel_vbd import _local_world_offsets
+
+    class _Arr:
+        def __init__(self, data):
+            self._data = np.asarray(data)
+
+        def numpy(self):
+            return self._data
+
+    def _model(shape_types, shape_flags, shape_transforms=None):
+        n_shapes = len(shape_types)
+        if shape_transforms is None:
+            shape_transforms = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (n_shapes, 1))
+        return SimpleNamespace(
+            particle_count=2,
+            world_count=2,
+            shape_count=n_shapes,
+            shape_body=_Arr([-1] * n_shapes),
+            shape_type=_Arr(shape_types),
+            shape_flags=_Arr(shape_flags),
+            shape_transform=_Arr(shape_transforms),
+            particle_q=_Arr([[4.2, -3.9, 0.8], [-4.1, 4.1, 0.8]]),
+            particle_world=_Arr([0, 1]),
+        )
+
+    vis = int(newton.ShapeFlags.VISIBLE)
+    col = int(newton.ShapeFlags.COLLIDE_PARTICLES)
+    plane = int(newton.GeoType.PLANE)
+    mesh = int(newton.GeoType.MESH)
+
+    # Visual-only background meshes alongside a horizontal ground plane must keep local-frame stepping enabled.
+    offsets = _local_world_offsets(_model([mesh, plane, mesh], [vis, col, vis]))
+    np.testing.assert_allclose(offsets, [[4.0, -4.0, 0.0], [-4.0, 4.0, 0.0]])
+
+    # A static particle-colliding non-plane shape must disable local-frame stepping.
+    assert _local_world_offsets(_model([plane, mesh], [col, col])) is None
+
+    # A tilted static particle-colliding plane must also disable local-frame stepping.
+    tilted = np.array([[0.0, 0.0, 0.0, np.sqrt(0.5), 0.0, 0.0, np.sqrt(0.5)]])
+    assert _local_world_offsets(_model([plane], [col], shape_transforms=tilted)) is None

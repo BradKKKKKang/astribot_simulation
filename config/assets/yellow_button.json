@@ -1,7 +1,7 @@
 {
   "name": "yellow_button",
   "source": {
-    "path": "meshes/yellow_button_metric.glb",
+    "path": "yellow_button_metric.glb",
     "sha256": "372c582b9c6d33ee12a3c1cdd3dd2d9b33d06b5cc4473e853f34d34c65260bea",
     "description": "Metric derivative of user GLB: base diameter 0.088 m, black housing plus seat 0.022 m, colored cap 0.013 m. Original materials retained; no actuated button travel."
   },
@@ -16,6 +16,11 @@
       1,
       1,
       1
+    ],
+    "translation": [
+      0,
+      0,
+      -0.0175
     ]
   },
   "physics": {

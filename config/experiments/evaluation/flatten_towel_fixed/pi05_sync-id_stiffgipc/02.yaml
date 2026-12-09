@@ -1,0 +1,39 @@
+schema_version: 4
+kind: evaluation
+name: flatten_towel_fixed_pi05_sync_id_stiffgipc_02
+robot:
+  ref: ../../../../robots/astribot_s1.json
+robot_placement:
+  ref: ../../../../robots/astribot_s1_fixed_base.yaml
+scene:
+  ref: ../../../../scenes/flatten_towel_fixed.yaml
+  overrides:
+    objects:
+      towel:
+        placement:
+          xy:
+          - 0.0464974
+          - 0.1399619
+          quaternion_wxyz:
+          - 0.7071067811865476
+          - 0.0
+          - 0.0
+          - -0.7071067811865476
+          initial_nodal_state:
+            path: ../initial_states/02.npz
+            sha256: 45a35dd506ec9681502e45ce1894c41189f99822df971cf203cc4d79d617ea7c
+          clearance: 0.00125
+task:
+  ref: ../../../../tasks/flatten_towel_fixed.yaml
+runtime:
+  simulation:
+    physics_preset: newton_stiffgipc
+    dt: 0.01
+    physics_substeps: 4
+    frame_skip: 1
+  evaluation:
+    episodes: 1
+    max_steps: 12000
+    seed: 0
+output:
+  root: outputs/evaluation/flatten_towel_fixed/pi05_sync-id_stiffgipc/02

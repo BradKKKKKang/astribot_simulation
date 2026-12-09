@@ -1,0 +1,31 @@
+# Default ATX chassis and blue RJ45 cable placement is recorded episode 00.
+ref: fixed_eval_table.yaml
+overrides:
+  name: plug_in_ethernet_cable_fixed
+  objects:
+    table:
+      # Align the shared bench to the inner white panel edges across the 9 recorded head frames.
+      placement:
+        xy: [0.6477, 0.0413]
+        quaternion_wxyz: [0.7123182047, 0.0, 0.0, 0.7018566629]
+    atx_chassis:
+      label: ATX PC chassis
+      roles: [target]
+      asset:
+        id: atx_chassis_rj45
+      placement:
+        frame: table.tabletop
+        xy: [-0.0899, -0.0545]
+        quaternion_wxyz: [0.0, 0.0, 0.0, 1.0]
+        grounding: geometry_min
+    ethernet_cable:
+      label: Blue RJ45 Ethernet cable
+      roles: [handled_object]
+      asset:
+        id: rj45_blue_cable
+      placement:
+        frame: table.tabletop
+        xy: [0.3206, -0.0264]
+        quaternion_wxyz: [0.0136131477, 0.0, 0.0, -0.9999073368]
+        grounding: geometry_min
+        clearance: 0.001

@@ -1,7 +1,7 @@
 {
   "name": "wanjuxiong",
   "source": {
-    "path": "/home/zihengkang/assets/wanjuxiong_smooth_torso_w3p266.glb",
+    "path": "wanjuxiong_smooth_torso_w3p266.glb",
     "sha256": "e97405f3919a541eab5ba60a1b9af7fc053e4710bc82a60395be07440fbf6f9c",
     "description": "Fur-free metric bear with blue-torso width reduced by 1 cm from the preceding head-w4p879-d5p918 variant. Limbs translate inward without resizing; head geometry and binary mesh/color/texture payload preserved."
   },
@@ -39,12 +39,17 @@
     "variants": {
       "default": {
         "density_kg_m3": 115,
-        "youngs_modulus_pa": 30000,
-        "poissons_ratio": 0.35,
-        "friction": 2,
+        "youngs_modulus_pa": 40000,
+        "poissons_ratio": 0.14,
+        "k_damp": 20.0,
+        "friction": 2.5,
+        "soft_contact_ke": 8000.0,
+        "soft_contact_kd": 0.02,
+        "vbd_friction_epsilon": 0.002,
         "rest_offset_m": 0,
         "contact_offset_m": 0.001,
-        "iterations": 32,
+        "substeps": 4,
+        "iterations": 16,
         "self_collision": false
       }
     }

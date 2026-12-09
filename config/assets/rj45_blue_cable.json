@@ -1,0 +1,744 @@
+{
+  "name": "rj45_blue_cable",
+  "source": {
+    "path": "rj45_insertion/rj45_short_cable_full_visual.glb",
+    "sha256": "279d709570f4d3eb44852322029a9853cd2dc718e8c41325d0d63c42cddbf76d",
+    "description": "Short blue Cat6 RJ45 patch cable (total straight length 232 mm: 11.68x6.60x14.0 mm plug tongue, hinged right-facing latch, molded blue snagless boot, 8-segment 150 mm articulated capsule chain, blue tail boot with clear ribbed protective sleeve). Plug Frame P origin at nose center (+Y insertion, +X latch, +Z pin width)."
+  },
+  "source_transform": {
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ]
+  },
+  "physics": {
+    "body_type": "articulation",
+    "collision": "articulation",
+    "friction": 0.55,
+    "restitution": 0.0,
+    "contact_gap": 0.0002,
+    "contact_margin": 0.0,
+    "articulation": {
+      "self_collision": false,
+      "links": [
+        {
+          "name": "PlugBody",
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_plug_body_visual.glb",
+          "visual_sha256": "e1af50f20c6cb41c3c19ac840e27ca78966fc48b26457d31c034e720cca0fbca",
+          "mass": 0.0042,
+          "center_of_mass": [
+            0.00017137,
+            -0.01869174,
+            0.0
+          ],
+          "diagonal_inertia": [
+            3e-06,
+            3e-06,
+            3e-06
+          ],
+          "friction": 0.3,
+          "collider": {
+            "type": "mesh",
+            "path": "rj45_insertion/rj45_plug_body_collider.glb",
+            "sha256": "dc13faf03fbeefe6e70a462be23644e6a0d275982fd4648b37fb899087f32b5e",
+            "collision": "sdf",
+            "sdf_resolution": 128,
+            "sdf_target_voxel_size": 0.0002,
+            "sdf_narrow_band": 0.002,
+            "contact_gap": 0.0001,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "PlugLatch",
+          "position": [
+            0.0033,
+            -0.0022,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_plug_latch_visual.glb",
+          "visual_sha256": "7ed7a3f9ee9d54b7f0d2bb6026745edb3d6b28398e92c0c55adca6bf3afaf8d2",
+          "visual_offset": [
+            -0.0033,
+            0.0022,
+            0.0
+          ],
+          "mass": 0.00035,
+          "center_of_mass": [
+            0.00181714,
+            -0.00613052,
+            0.0
+          ],
+          "diagonal_inertia": [
+            5e-08,
+            5e-08,
+            5e-08
+          ],
+          "friction": 0.15,
+          "collider": {
+            "type": "mesh",
+            "path": "rj45_insertion/rj45_plug_latch_collider.glb",
+            "sha256": "454113798d146f90ab9e4f723331a6d9ffee73f97ce85970a2a4e5ba8877a038",
+            "offset": [
+              -0.0033,
+              0.0022,
+              0.0
+            ],
+            "collision": "sdf",
+            "sdf_resolution": 96,
+            "sdf_target_voxel_size": 0.0002,
+            "sdf_narrow_band": 0.002,
+            "contact_gap": 0.0001,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_0",
+          "position": [
+            0.0,
+            -0.048875,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_1",
+          "position": [
+            0.0,
+            -0.067625,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_2",
+          "position": [
+            0.0,
+            -0.086375,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_3",
+          "position": [
+            0.0,
+            -0.105125,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_4",
+          "position": [
+            0.0,
+            -0.123875,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_5",
+          "position": [
+            0.0,
+            -0.142625,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_6",
+          "position": [
+            0.0,
+            -0.161375,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "CableSeg_7",
+          "position": [
+            0.0,
+            -0.180125,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_cable_segment_articulated_visual.glb",
+          "visual_sha256": "cb2a8dfc987b066d1f37010b8705de822c57295fbf9e7ce6daab7a986972d5c1",
+          "mass": 0.00061,
+          "diagonal_inertia": [
+            5e-07,
+            5e-07,
+            5e-07
+          ],
+          "friction": 0.6,
+          "collider": {
+            "type": "capsule",
+            "axis": "Y",
+            "radius": 0.00275,
+            "height": 0.01325,
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        },
+        {
+          "name": "TailPlug",
+          "position": [
+            0.0,
+            -0.1895,
+            0.0
+          ],
+          "visual_path": "rj45_insertion/rj45_tail_plug_visual.glb",
+          "visual_sha256": "395498305e5f65c4908c5dc0f4741525bed7d20d70162cccbe481fd3a6b4cd5f",
+          "mass": 0.0054,
+          "center_of_mass": [
+            0.0,
+            -0.02516385,
+            0.0
+          ],
+          "diagonal_inertia": [
+            3e-06,
+            3e-06,
+            3e-06
+          ],
+          "friction": 0.55,
+          "collider": {
+            "type": "mesh",
+            "path": "rj45_insertion/rj45_tail_plug_collider.glb",
+            "sha256": "514d803f477bba4979487712fe927aad0da953b10244fd7d4acafb3f7dcdfa7f",
+            "collision": "convex_hull",
+            "contact_gap": 0.0002,
+            "contact_margin": 0.0
+          }
+        }
+      ],
+      "joints": [
+        {
+          "name": "LatchJoint",
+          "type": "revolute",
+          "body0": "PlugBody",
+          "body1": "PlugLatch",
+          "axis": "Z",
+          "local_pos0": [
+            0.0033,
+            -0.0022,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "lower_limit_deg": -12.9,
+          "upper_limit_deg": 0.5,
+          "stiffness": 0.012,
+          "damping": 0.00025,
+          "armature": 2e-05,
+          "limit_stiffness": 1.0,
+          "limit_damping": 0.04
+        },
+        {
+          "name": "CableJoint_0",
+          "type": "d6",
+          "body0": "PlugBody",
+          "body1": "CableSeg_0",
+          "local_pos0": [
+            0.0,
+            -0.0395,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_1",
+          "type": "d6",
+          "body0": "CableSeg_0",
+          "body1": "CableSeg_1",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_2",
+          "type": "d6",
+          "body0": "CableSeg_1",
+          "body1": "CableSeg_2",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_3",
+          "type": "d6",
+          "body0": "CableSeg_2",
+          "body1": "CableSeg_3",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_4",
+          "type": "d6",
+          "body0": "CableSeg_3",
+          "body1": "CableSeg_4",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_5",
+          "type": "d6",
+          "body0": "CableSeg_4",
+          "body1": "CableSeg_5",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_6",
+          "type": "d6",
+          "body0": "CableSeg_5",
+          "body1": "CableSeg_6",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_7",
+          "type": "d6",
+          "body0": "CableSeg_6",
+          "body1": "CableSeg_7",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.009375,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        },
+        {
+          "name": "CableJoint_8",
+          "type": "d6",
+          "body0": "CableSeg_7",
+          "body1": "TailPlug",
+          "local_pos0": [
+            0.0,
+            -0.009375,
+            0.0
+          ],
+          "local_pos1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "armature": 5e-05,
+          "limit_stiffness": 2.5,
+          "limit_damping": 0.1,
+          "axes": {
+            "rotX": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            },
+            "rotY": {
+              "limit_deg": 25.0,
+              "stiffness": 0.04,
+              "damping": 0.0015
+            },
+            "rotZ": {
+              "limit_deg": 35.0,
+              "stiffness": 0.08,
+              "damping": 0.003
+            }
+          }
+        }
+      ],
+      "filtered_pairs": [
+        [
+          "PlugBody",
+          "PlugLatch"
+        ],
+        [
+          "PlugBody",
+          "CableSeg_0"
+        ],
+        [
+          "PlugLatch",
+          "CableSeg_0"
+        ],
+        [
+          "CableSeg_0",
+          "CableSeg_1"
+        ],
+        [
+          "CableSeg_1",
+          "CableSeg_2"
+        ],
+        [
+          "CableSeg_2",
+          "CableSeg_3"
+        ],
+        [
+          "CableSeg_3",
+          "CableSeg_4"
+        ],
+        [
+          "CableSeg_4",
+          "CableSeg_5"
+        ],
+        [
+          "CableSeg_5",
+          "CableSeg_6"
+        ],
+        [
+          "CableSeg_6",
+          "CableSeg_7"
+        ],
+        [
+          "CableSeg_7",
+          "TailPlug"
+        ]
+      ]
+    }
+  },
+  "geometry": {
+    "meters_per_unit": 1
+  },
+  "units": {
+    "mass": "kg",
+    "friction": "1",
+    "restitution": "1"
+  }
+}

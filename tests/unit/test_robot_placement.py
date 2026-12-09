@@ -104,7 +104,7 @@ def test_complete_geometry_initial_joints_world_anchor_and_local_calibration():
     minimum = min(_geometry_min_z(cube.GetPrim(), pose_matrix(b[0])),
                   _geometry_min_z(mesh.GetPrim(), pose_matrix(b[1])))
     assert minimum == pytest.approx(0., abs=1e-6)
-    # PhysX's world-fixed anchor gets the same transform, not only the spawn prim.
+    # The world-fixed anchor gets the same transform, not only the spawn prim.
     transform_world_fixed_anchors(stage, '/robot', placement['world_transform'])
     anchored = UsdKinematics(stage, '/robot', ['base', 'hand']).snapshot(joints)
     np.testing.assert_allclose(anchored['body_poses_world'], b, atol=1e-6)
@@ -146,8 +146,7 @@ def test_reset_restores_resolved_root_joints_commands_and_refreshes_actual_fk(mo
     env.scene_object_keys = {'dynamic': {}}
     env.task_reset = None
     env.scene = SimpleNamespace(write_data_to_sim=record('write'), update=record('update'))
-    env.sim = SimpleNamespace(physics_sim_view=SimpleNamespace(update_articulations_kinematic=record('fk')),
-                              forward=record('forward'))
+    env.sim = SimpleNamespace(forward=record('forward'))
     env._restore_initial_state()
     first = calls[:]
     calls.clear()
@@ -158,7 +157,7 @@ def test_reset_restores_resolved_root_joints_commands_and_refreshes_actual_fk(mo
         for a, b in zip(left, right):
             torch.testing.assert_close(a, b)
     assert env.robot_dict['arm'].joint_position_command == [.4]
-    assert [name for name, _ in calls][-3:] == ['fk', 'forward', 'update']
+    assert [name for name, _ in calls][-3:] == ['write', 'forward', 'update']
 
 
 def test_online_object_base_coordinates_use_actual_nonzero_robot_pose(monkeypatch):

@@ -31,7 +31,7 @@ python -m src.sim_assets_tools.build_usd --config config/assets/navy_towel.json 
 The last command needs a baked geometry layer, its relative textures and a physics
 profile. A minimal physics profile contains `name` and either `deformable` or
 rigid `physics`. The command preserves the geometry and writes the selected
-variant for each supported preset. Single-asset builds also accept
+variant's shared Newton physics layer. Single-asset builds also accept
 `--deformable none|cable|surface|volume`. Selecting `none` keeps the declared rigid
 physics. The full build reads the kind from each profile.
 
@@ -67,13 +67,18 @@ the geometry by a relative path.
 - **Cable.** Supply one ordered open `geometry.cable.centerline_m` in baked coordinates
   or select a GLB line node with `geometry.cable.centerline_node`. Set
   `diameter_m` for the visual and physical endpoints. The Newton layer uses linear BasisCurves.
-  Eval rejects a PhysX cable selection by asset ID before launching Isaac.
+  Cables run in single-environment evaluation with the VBD solver.
 
-Scene objects select `asset: {id: navy_towel, variant: dry}`. Change
-`runtime.simulation.physics_preset` between `physx_xpbd` and `newton_vbd` before
-launch. PhysX uses its native surface and volume implementation. Its scene-level
-rigid solver retains the Isaac Lab TGS/PGS setting. Newton couples S1 joint
-control in MJWarp to flexible assets in VBD. Native Newton particle friction
+Scene objects select `asset: {id: navy_towel, variant: dry}`. The default
+`runtime.simulation.physics_preset: newton` uses MJWarp for the S1 and rigid
+bodies, coupled to VBD for cloth, volumes and cables. The explicit `newton_vbd`
+preset uses the same solvers. Both support four-environment managed evaluation
+for rigid, surface and volume assets. The `newton_agipc` and `newton_stiffgipc`
+cloth presets run in one environment. All four presets read the same published
+`newton` USD layer for a given asset and variant. StiffGIPC also requires a
+native material profile for the selected cloth variant.
+
+Native Newton particle friction
 is model-wide. A single material uses its configured coefficient. When several
 materials share the solver, it uses the smallest selected friction coefficient
 and the largest selected surface self-contact distance. Surface and volume state is nodal,
@@ -141,8 +146,8 @@ the policy budget. The fold task's current settings use 250 hold periods and 400
 settling periods. GPU settling is not guaranteed to be bitwise deterministic.
 
 `runtime.simulation.physics_substeps` accepts integers from 1 to 16. With four
-substeps and a 0.01 s control period, each PhysX tick is 0.0025 s; feedback and the
-Eval step counter still advance once per control period. The default is one.
+substeps and a 0.01 s control period, each Newton tick is 0.0025 s. Feedback and the
+Eval step counter advance once per control period. The default is one.
 
 An explicit empty `success.predicates` list is supported. Evidence remains
 `unknown`, budget completion is a timeout, and Atlas reports insufficient evidence
@@ -166,6 +171,10 @@ The fixed task sets below use episodes 0–9 of the `pi05_sync-id` recordings. T
 | Item classification | [00.yaml](../config/experiments/evaluation/item_classification_fixed/pi05_sync-id/00.yaml) | [Object outlines and registered views](../config/experiments/evaluation/item_classification_fixed/review/annotations.json) |
 
 Build with blocks uses recorded pose 1 and the shared 1.24 × 0.62 m bench. Each member restores six movable pieces, including two instances of the cube. The table pose is fitted across the ten reset frames. Each layout uses its own table corners, calibrated head-camera intrinsics and projected block silhouettes to estimate tabletop XY and yaw. For occluded pieces, the annotations give the time and homography of the supplementary head frame. Silhouette symmetry limits heading estimates. The longest dimensions baked into the USDs are 29 mm for the cube, 91 mm for the marked foundation, 90 mm for the long plank, 56 mm for the short plank and 53 mm for the triangular prism. The rigid profiles estimate mass from those dimensions and an assumed wood density of 650 kg/m³. The batch allows 8,000 steps (80 s) per layout and uses empty success predicates.
+
+The ten `flatten_towel_fixed/pi05_sync-id` layouts use the measured nodal
+sidecars with 0.0015 m of placement clearance. This matches the dry towel's
+VBD particle radius and the explicit `pi05_sync-id_newton_vbd` layouts.
 
 The numbered YAML members map directly to recording episodes 0–9. Each batch manifest is in the same `pi05_sync-id/` directory. The members reference their task-specific scene and task YAML, the shared fixed S1 robot and the [fixed base placement](../config/robots/astribot_s1_fixed_base.yaml).
 

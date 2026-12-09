@@ -53,6 +53,44 @@ def test_removed_step_budget_argument_is_rejected():
         launcher.main(['--max-steps', '2', '--check-config'])
 
 
+@pytest.mark.parametrize('num_envs', [4, 10])
+def test_parallel_envs_require_managed_evaluation(num_envs, capsys):
+    with pytest.raises(SystemExit) as error:
+        launcher.main(['--num-envs', str(num_envs), '--check-config'])
+    assert error.value.code == 2
+    assert f'--num-envs {num_envs} requires --managed-evaluation' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('num_envs', [0, 2, 3, 5, 11])
+def test_managed_launcher_rejects_unsupported_counts(num_envs, capsys):
+    with pytest.raises(SystemExit) as error:
+        launcher.main(['--check-config', '--managed-evaluation', '--num-envs', str(num_envs)])
+    assert error.value.code == 2
+    assert 'invalid choice' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('num_envs,version', [(1, 1), (4, 2), (10, 2)])
+def test_managed_launcher_selects_controller_for_scene_size(monkeypatch, num_envs, version):
+    descriptions = []
+    class Factory:
+        astribot_simu_env = None
+        def create_simulation_env(self, data):
+            assert data['num_envs'] == num_envs
+            reply = self.managed_controller.submit({'op': 'describe', 'schema_version': 1, 'request_id': 'probe'})
+            descriptions.append((reply['result']['num_envs'], reply['result']['managed_rpc_versions']))
+
+    module = ModuleType('src.astribot_envs.astribot_envs_factory')
+    module.AstribotEnvsFactory = Factory
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setitem(sys.modules, 'rclpy', SimpleNamespace(ok=lambda: False))
+    monkeypatch.setenv('ROS_VERSION', '2')
+    monkeypatch.setattr('signal.signal', lambda *args: None)
+    flags = [] if num_envs == 1 else ['--num-envs', str(num_envs)]
+    launcher.main(['--config', str(ROOT/'config/experiments/evaluation/penholder_fixed/pi05_sync-id/batch.json'),
+                   '--managed-evaluation', '--headless', *flags])
+    assert descriptions == [(num_envs, [version])]
+
+
 @pytest.mark.parametrize('flags,show_viewer', [([], True), (['--headless'], False),
                                             (['--no-cameras'], False), (['--no-viewer'], False)])
 def test_factory_receives_assets_and_writes_evaluation_before_kit_close(tmp_path, monkeypatch, flags, show_viewer):

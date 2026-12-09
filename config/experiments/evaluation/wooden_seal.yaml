@@ -14,6 +14,6 @@ task:
   overrides:
     instruction: 将木印章从左侧绿垫移到蓝垫，再放回原来的绿垫。
 runtime:
-  simulation: {physics_preset: physx_xpbd, dt: 0.01, frame_skip: 1}
+  simulation: {physics_preset: newton, dt: 0.01, frame_skip: 1}
   evaluation: {episodes: 1, max_steps: 4500, seed: 0}
 output: {root: outputs/evaluation/wooden_seal}

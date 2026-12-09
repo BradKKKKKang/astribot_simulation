@@ -45,6 +45,35 @@ class OnlineEvaluator:
                                    self.observations, self.completed_stages)
         return self.max_steps is not None and self.steps >= self.max_steps
 
+    def export_state(self):
+        return {
+            'steps': int(self.steps),
+            'events': copy.deepcopy(self.events),
+            'completed_stages': copy.deepcopy(self.completed_stages),
+        }
+
+    def restore_state(self, state, env):
+        if not isinstance(state, dict) or set(state) - {'steps', 'events', 'completed_stages'}:
+            raise ValueError('evaluator state has invalid fields')
+        steps = state.get('steps', 0)
+        if type(steps) is not int or steps < 0:
+            raise ValueError('evaluator state steps must be a nonnegative integer')
+        events = state.get('events', [])
+        completed = state.get('completed_stages', {})
+        if not isinstance(events, list) or not all(isinstance(event, dict) for event in events):
+            raise ValueError('evaluator state events must be a list of objects')
+        if not isinstance(completed, dict):
+            raise ValueError('evaluator state completed_stages must be an object')
+        self.steps = steps
+        self.events = copy.deepcopy(events)
+        self.completed_stages = copy.deepcopy(completed)
+        reader = getattr(env, 'evaluation_state', None)
+        obs_state = reader() if reader is not None else {}
+        self.observations = {**copy.deepcopy(obs_state.get('observations', {})),
+                             'objects': copy.deepcopy(obs_state.get('objects', {}))}
+        self.result = evaluate_task(self.events, self.sections['scene'], self.sections['task'],
+                                    self.observations, self.completed_stages)
+
     def report(self):
         return {'schema_version': 1, 'kind': 'online_evaluation', 'name': self.sections['name'],
                 'steps': self.steps, 'result': copy.deepcopy(self.result),

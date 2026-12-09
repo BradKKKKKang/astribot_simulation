@@ -14,8 +14,8 @@ and benchmarks 4 stronger architectural alternatives under identical 100 Hz inpu
     P3_loop4bar   : Physical closed-loop 4-bar RevoluteJoint (L2<->L11, R2<->R11, excludeFromArtic)
 
   Topology 3 (mimic USD):
-    P4_mimic_30   : Native PhysxMimicJointAPI (L11=-L1, L2=L1, R11=-R1, R2=R1) @ 400/8/30 Nm + limits
-    P5_mimic_50   : Native PhysxMimicJointAPI (L11=-L1, L2=L1, R11=-R1, R2=R1) @ 600/12/50 Nm + limits
+    P4_mimic_10   : MJWarp joint equality (L11=-L1, L2=L1, R11=-R1, R2=R1) @ 180/5/10 Nm + limits
+    P5_mimic_30   : MJWarp joint equality (L11=-L1, L2=L1, R11=-R1, R2=R1) @ 400/8/30 Nm + limits
 """
 
 from __future__ import annotations
@@ -95,7 +95,7 @@ SCHEMES: list[dict] = [
     {
         "id": "P4_mimic_10",
         "topology": "mimic",
-        "label": "P4: PhysX Mimic Scaled (180/5/10Nm + limits)",
+        "label": "P4: MJWarp Mimic Scaled (180/5/10Nm + limits)",
         "short": "P4: Mimic 10Nm",
         "prox": {"kp": 180.0, "kd": 5.0, "eff": 10.0, "vel": 14.0},
         "dist": {"kp": 0.0, "kd": 0.0, "eff": 0.0, "vel": 20.0},
@@ -106,7 +106,7 @@ SCHEMES: list[dict] = [
     {
         "id": "P5_mimic_30",
         "topology": "mimic",
-        "label": "P5: PhysX Mimic Firm (400/8/30Nm + limits)",
+        "label": "P5: MJWarp Mimic Firm (400/8/30Nm + limits)",
         "short": "P5: Mimic 30Nm",
         "prox": {"kp": 400.0, "kd": 8.0, "eff": 30.0, "vel": 14.0},
         "dist": {"kp": 0.0, "kd": 0.0, "eff": 0.0, "vel": 20.0},
@@ -311,13 +311,13 @@ def render_tile(
     return tile
 
 
-def make_topology_spawn_func(topology: str):
-    """Return a USD spawn wrapper that injects 4-bar / mimic constraints before PhysX compile."""
-    import isaaclab.sim as sim_utils
-    from pxr import Gf, PhysxSchema, Usd, UsdPhysics
+def make_topology_spawn_func(topology: str, spawn_robot):
+    """Return a USD spawn wrapper that injects 4-bar / mimic constraints before Newton builds the model."""
+    from pxr import Gf, Usd, UsdPhysics
+    from scripts.joint_align.gripper_parallel_test import author_mimic
 
     def spawn_with_topology(prim_path, cfg, translation=None, orientation=None, **kwargs):
-        prim = sim_utils.spawn_from_usd(prim_path, cfg, translation=translation, orientation=orientation, **kwargs)
+        prim = spawn_robot(prim_path, cfg, translation=translation, orientation=orientation, **kwargs)
         stage = prim.GetStage()
 
         # Index all gripper joint and link prims for BOTH left and right sides
@@ -349,21 +349,10 @@ def make_topology_spawn_func(topology: str):
                             drv.GetDampingAttr().Set(0.0)
 
             if topology == "mimic":
-                # Native reduced-coordinate articulation mimic:
-                # PhysX equation: q_follower + gearing * q_ref + offset = 0 => q_follower = -gearing * q_ref
-                pairs = [
-                    ("L11", "L1", +1.0),  # L11 = -L1 => L1 + L11 = 0 (strictly parallel to wrist)
-                    ("L2", "L1", -1.0),   # L2  = +L1 (parallel visual secondary bar)
-                    ("R11", "R1", +1.0),  # R11 = -R1 => R1 + R11 = 0 (strictly parallel to wrist)
-                    ("R2", "R1", -1.0),   # R2  = +R1 (parallel visual secondary bar)
-                ]
-                for follower, ref, gear in pairs:
-                    fp = by_name[jp + follower]
-                    rp = by_name[jp + ref]
-                    api = PhysxSchema.PhysxMimicJointAPI.Apply(fp, "rotY")
-                    api.CreateReferenceJointRel().SetTargets([rp.GetPath()])
-                    api.CreateGearingAttr().Set(float(gear))
-                    api.CreateOffsetAttr().Set(0.0)
+                for finger in ("L", "R"):
+                    leader = by_name[jp + finger + "1"]
+                    author_mimic(by_name[jp + finger + "11"], leader, -1.)
+                    author_mimic(by_name[jp + finger + "2"], leader, 1.)
 
             elif topology == "loop4bar":
                 # Closed-loop 4-bar parallelogram revolute joints (excludeFromArticulation=True)
@@ -405,10 +394,10 @@ def apply_scheme_runtime(env, scheme: dict) -> None:
         t_kd = torch.full((num_envs, len(ids)), float(cfg["kd"]), device=device)
         t_ef = torch.full((num_envs, len(ids)), float(cfg["eff"]), device=device)
         t_vl = torch.full((num_envs, len(ids)), float(cfg["vel"]), device=device)
-        robot.write_joint_stiffness_to_sim(t_kp, joint_ids=ids)
-        robot.write_joint_damping_to_sim(t_kd, joint_ids=ids)
-        robot.write_joint_effort_limit_to_sim(t_ef, joint_ids=ids)
-        robot.write_joint_velocity_limit_to_sim(t_vl, joint_ids=ids)
+        robot.write_joint_stiffness_to_sim_index(stiffness=t_kp, joint_ids=ids)
+        robot.write_joint_damping_to_sim_index(damping=t_kd, joint_ids=ids)
+        robot.write_joint_effort_limit_to_sim_index(limits=t_ef, joint_ids=ids)
+        robot.write_joint_velocity_limit_to_sim_index(limits=t_vl, joint_ids=ids)
 
     # Position limits
     all_ids = [jmap[f"astribot_gripper_{side}_joint_{s}"] for side in ("left", "right") for s in SIGNS]
@@ -417,7 +406,7 @@ def apply_scheme_runtime(env, scheme: dict) -> None:
         lo, hi = TIGHT_LIMIT_RAD[s] if scheme["tight_limits"] else WIDE_LIMIT_RAD
         lim[:, idx_i, 0] = lo
         lim[:, idx_i, 1] = hi
-    robot.write_joint_position_limit_to_sim(lim, joint_ids=all_ids)
+    robot.write_joint_position_limit_to_sim_index(limits=lim, joint_ids=all_ids)
 
     # Preserve tuned_v2 gripper filter time constants
     env.joint_target_filter.settings["astribot_gripper_left_joint_L1"]["time_constant_s"] = 0.004
@@ -442,6 +431,9 @@ def run_topology(scenario_name: str, topology: str, out_dir: Path, device: str =
         resolved["sections"]["task"]["initial_pose"] = init_pose_ov
     data = build_experiment_simulation_config(resolved)
     data["physics_device"] = device
+    # Each scheme supplies its own follower control and travel stops.
+    for side in ("left", "right"):
+        data[f"gripper_{side}_control"].pop("parallel_linkage", None)
     data["mode"] = "rgb_array"
     data["camera_names"] = ["head_rgbd", sc["wrist_cam"]]
     data["camera_resolutions"] = {
@@ -459,9 +451,9 @@ def run_topology(scenario_name: str, topology: str, out_dir: Path, device: str =
 
         cfg = orig_create(self)
         if topology in ("loop4bar", "mimic"):
-            cfg.spawn.func = make_topology_spawn_func(topology)
+            cfg.spawn.func = make_topology_spawn_func(topology, cfg.spawn.func)
             for side in ("left", "right"):
-                cfg.actuators.pop(f"gripper_{side}_override", None)
+                del cfg.actuators[f"gripper_{side}_override"]
                 cfg.actuators[f"gripper_{side}_proximal"] = ImplicitActuatorCfg(
                     joint_names_expr=[f"^astribot_gripper_{side}_joint_(L1|R1)$"],
                     stiffness=400.0,
@@ -498,16 +490,16 @@ def run_topology(scenario_name: str, topology: str, out_dir: Path, device: str =
     orig_sync = env._sync_gripper_joints
     ctrl_track_flag = {"mode": False}
 
-    def hooked_sync_gripper_joints(joint_position_targets):
+    def hooked_sync_gripper_joints(joint_position_targets, env_idx=0, step_dt=None):
         import torch
 
-        orig_sync(joint_position_targets)
+        orig_sync(joint_position_targets, env_idx=env_idx, step_dt=step_dt)
         mode = ctrl_track_flag["mode"]
         if not mode:
             return
-        q_cur = env.robot.data.joint_pos[0]
-        qd_cur = env.robot.data.joint_vel[0]
-        dt = float(getattr(env, "dt", 0.01))
+        q_cur = env.robot.data.joint_pos.torch[env_idx]
+        qd_cur = env.robot.data.joint_vel.torch[env_idx]
+        dt = env.dt if step_dt is None else step_dt
         jmap = env.joint_name_to_index
         for side in ("left", "right"):
             jp = f"astribot_gripper_{side}_joint_"
@@ -556,10 +548,10 @@ def run_topology(scenario_name: str, topology: str, out_dir: Path, device: str =
             jmap = env.joint_name_to_index
             l1_i = jmap[f"astribot_gripper_{pref}_joint_L1"]
             l11_i = jmap[f"astribot_gripper_{pref}_joint_L11"]
-            kp_read = env.robot.data.joint_stiffness[0]
-            lim_read = env.robot.data.joint_pos_limits[0]
+            kp_read = env.robot.data.joint_stiffness.torch[0]
+            lim_read = env.robot.data.joint_pos_limits.torch[0]
             print(
-                f"  [{sid}] Verified PhysX: L1 kp={float(kp_read[l1_i]):.0f} lim={np.degrees(lim_read[l1_i].cpu().numpy()).round(1).tolist()} | "
+                f"  [{sid}] Newton readback: L1 kp={float(kp_read[l1_i]):.0f} lim={np.degrees(lim_read[l1_i].cpu().numpy()).round(1).tolist()} | "
                 f"L11 kp={float(kp_read[l11_i]):.0f} lim={np.degrees(lim_read[l11_i].cpu().numpy()).round(1).tolist()}",
                 flush=True,
             )

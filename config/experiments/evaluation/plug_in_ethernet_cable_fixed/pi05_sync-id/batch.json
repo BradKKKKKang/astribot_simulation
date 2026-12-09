@@ -1,0 +1,19 @@
+{
+  "schema_version": 4,
+  "kind": "fixed_layout_batch",
+  "name": "plug_in_ethernet_cable_fixed_batch",
+  "members": [
+    "00.yaml",
+    "01.yaml",
+    "02.yaml",
+    "03.yaml",
+    "04.yaml",
+    "05.yaml",
+    "06.yaml",
+    "08.yaml",
+    "09.yaml"
+  ],
+  "output": {
+    "root": "outputs/evaluation/plug_in_ethernet_cable_fixed/batch"
+  }
+}

@@ -1,0 +1,17 @@
+ref: fixed_eval_table.yaml
+overrides:
+  name: flatten_towel_fixed
+  objects:
+    table:
+      placement:
+        xy: [0.63213, 0.02985]
+        quaternion_wxyz: [0.70576377, 0.0, 0.0, 0.70844725]
+    towel:
+      label: Blue microfiber towel
+      roles: [handled_object]
+      asset: {id: blue_microfiber_towel, variant: dry}
+      placement:
+        frame: table.tabletop
+        grounding: geometry_min
+        # Match blue_microfiber_towel rest_offset_m (1.25 mm) for calm zero-bounce contact.
+        clearance: 0.00125

@@ -1,17 +1,30 @@
 {
   "name": "wooden_seal",
   "source": {
-    "path": "/home/zihengkang/assets/wooden_seal.glb",
-    "sha256": "e64381fac05c5228b30b5d622a1dc79d4db01df94b7400e3ede01efcf058e8ef"
+    "path": "wooden_seal.glb",
+    "sha256": "17a7474dd013c16dcbafdf1ed90cfd8aad0e1966d10e2933d2c684c5cdd27419"
   },
   "source_transform": {
-    "scale": [1, 1, 1],
-    "quaternion_wxyz": [0.7071067811865476, 0.7071067811865476, 0, 0]
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "quaternion_wxyz": [
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0
+    ]
   },
-  "geometry": {"meters_per_unit": 1},
+  "geometry": {
+    "meters_per_unit": 1
+  },
   "physics": {
     "body_type": "dynamic",
     "collision": "sdf",
+    "sdf_resolution": 128,
+    "sdf_narrow_band": 0.008,
     "mass": 0.09,
     "friction": 0.65,
     "restitution": 0

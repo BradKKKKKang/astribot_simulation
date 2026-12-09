@@ -10,20 +10,20 @@ scene:
   overrides:
     objects:
       foundation:
-        placement: {xy: [0.16575, -0.03572], quaternion_wxyz: [0.99805947, 0, 0, -0.06226795]}
+        placement: {xy: [0.14529, -0.02373], quaternion_wxyz: [0.99709279, 0, 0, -0.07619697]}
       cube_left:
-        placement: {xy: [0.42194, 0.16729], quaternion_wxyz: [0.46375877, 0, 0, 0.88596151]}
+        placement: {xy: [0.40732, 0.17333], quaternion_wxyz: [0.49742706, 0, 0, 0.86750580]}
       cube_right:
-        placement: {xy: [0.24826, 0.13666], quaternion_wxyz: [0.99991666, 0, 0, -0.01291055]}
+        placement: {xy: [0.22872, 0.14336], quaternion_wxyz: [0.99991197, 0, 0, 0.01326864]}
       long:
-        placement: {xy: [-0.00952, 0.13996], quaternion_wxyz: [0.8665552, 0, 0, 0.49908125]}
+        placement: {xy: [-0.03004, 0.14850], quaternion_wxyz: [0.86872459, 0, 0, 0.49529545]}
       short:
-        placement: {xy: [-0.43176, 0.15538], quaternion_wxyz: [0.71913557, 0, 0, 0.6948698]}
+        placement: {xy: [-0.43939, 0.16442], quaternion_wxyz: [0.70504472, 0, 0, 0.70916284]}
       triangle:
-        placement: {xy: [-0.27669, 0.13678], quaternion_wxyz: [0.627532, 0, 0, 0.77859077]}
+        placement: {xy: [-0.29081, 0.14613], quaternion_wxyz: [0.63834166, 0, 0, 0.76975316]}
 task:
   ref: ../../../../tasks/build_with_blocks_fixed.yaml
 runtime:
-  simulation: {physics_preset: physx_xpbd, dt: 0.01, frame_skip: 1}
+  simulation: {physics_preset: newton, dt: 0.01, frame_skip: 1}
   evaluation: {episodes: 1, max_steps: 8000, seed: 0}
 output: {root: outputs/evaluation/build_with_blocks_fixed/pi05_sync-id/01}

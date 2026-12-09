@@ -16,7 +16,7 @@ PARTS = ("chassis", "torso", "arm_left", "gripper_left", "arm_right", "gripper_r
 SLICES = dict(zip(PARTS, (slice(0, 3), slice(3, 7), slice(7, 14), slice(14, 15),
                           slice(15, 22), slice(22, 23), slice(23, 25))))
 CAMERAS = {"cam_high": "head_rgbd", "cam_left_wrist": "left_wrist_rgbd", "cam_right_wrist": "right_wrist_rgbd"}
-SCENES = {"seal": "wooden_seal_fixed", "hammer": "hammer_under_box_fixed"}
+SCENES = {"seal": "wooden_seal_fixed", "hammer": "hammer_under_box_fixed", "towel": "flatten_towel_fixed"}
 
 # Parameters apply only to the generated experiment in the trial directory.
 PROFILES = {
@@ -147,8 +147,15 @@ def configure(args):
 
     case = args.input.name
     scene = SCENES[case[:-2]]
-    layout = ROOT / "config/experiments/evaluation" / scene / "pi05_sync-id" / (case[-2:] + ".yaml")
+    from scripts.flatten_towel_benchmark import FOLDERS
+    layout = ROOT / "config/experiments/evaluation" / scene / FOLDERS[args.engine] / (case[-2:] + ".yaml")
     spec = yaml.safe_load(layout.read_text())
+    # The generated experiment lives outside the batch directory. Rebase only the
+    # sidecar path; retain the measured placement, checksum and preset clearance.
+    for obj in spec["scene"].get("overrides", {}).get("objects", {}).values():
+        nodal = obj.get("placement", {}).get("initial_nodal_state")
+        if nodal:
+            nodal["path"] = str((layout.parent / nodal["path"]).resolve(strict=True))
     for key in ("robot", "scene", "robot_placement", "task"):
         spec[key]["ref"] = str((layout.parent / spec[key]["ref"]).resolve())
     real = np.load(args.input / "real.npz")
@@ -189,7 +196,7 @@ def replay(args):
     from astribot_sdk.core.astribot_api.astribot_client import Astribot
     if os.environ.get("ROS_LOCALHOST_ONLY") != "1" or not os.environ.get("ROS_DOMAIN_ID"):
         raise ValueError("Select the isolated loopback simulation domain")
-    rpc = SimulationRPC(timeout_s=90)
+    rpc = SimulationRPC(timeout_s=float(os.environ.get("REPLAY_RPC_TIMEOUT_S", 90)))
     sdk = None
     step = 0
     identity = None
@@ -276,6 +283,7 @@ if __name__ == "__main__":
     p.add_argument("input", type=Path, help="directory from real_eval_inputs.py")
     p.add_argument("out", type=Path, help="new per-trial output directory")
     p.add_argument("--profile", choices=PROFILES, default="baseline")
+    p.add_argument("--engine", choices=("newton", "newton_vbd", "newton_stiffgipc"), default="newton")
     p.add_argument("--steps", type=int, default=4000)
     p.add_argument("--image-stride", type=int, default=50)
     a = p.parse_args()

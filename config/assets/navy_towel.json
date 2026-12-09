@@ -1,7 +1,7 @@
 {
   "name": "navy_towel",
   "source": {
-    "path": "meshes/navy_towel.glb",
+    "path": "navy_towel.glb",
     "sha256": "cf1d1b69233fd1ba859e866232fc1386be19028a3d93bad21a2f108b70a77ed6"
   },
   "source_transform": {
@@ -37,7 +37,14 @@
         "strain_rate": 10.0,
         "absolute_dhat": 0.001,
         "newton_tol": 0.01,
-        "pcg_tol": 0.00001,
+        "newton_velocity_tol": 0.03,
+        "pcg_tol": 1e-05,
+        "energy_rel_tol": 1e-06,
+        "semi_implicit_enabled": true,
+        "semi_implicit_min_iter": 6,
+        "semi_implicit_beta_tol": 0.002,
+        "friction_anchor": false,
+        "absolute_epsv": 0.0005,
         "cloth_cloth_mu": 0.3,
         "cloth_pad_mu": 0.6,
         "cloth_table_mu": 0.3

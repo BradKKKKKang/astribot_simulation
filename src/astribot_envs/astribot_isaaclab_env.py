@@ -14,8 +14,10 @@ import sys
 import time
 import json
 import re
+import secrets
 import threading
 from contextlib import ExitStack
+from pathlib import Path
 import numpy as np
 from typing import Optional, Dict, List, TYPE_CHECKING
 
@@ -29,13 +31,18 @@ warnings.filterwarnings("ignore")
 import logging
 logging.basicConfig(level=logging.CRITICAL)
 for logger_name in ["omni", "isaac", "carb", "omni.kit", "omni.isaac",
-                    "isaacsim", "omni.physx", "omni.replicator", "omni.ext",
+                    "isaacsim", "omni.replicator", "omni.ext",
                     "omni.usd", "omni.hydra", "omni.graph"]:
     logging.getLogger(logger_name).setLevel(logging.CRITICAL)
     logging.getLogger(logger_name).propagate = False
 
 from isaaclab.app import launch_simulation
 
+from src.simulation_config.asset_catalog import DEFAULT_PHYSICS_PRESET, newton_s1_layer
+from src.simulation_config.interactive_scene import (
+    SceneRequestError, resolve_interactive_poses, sample_interactive_objects,
+    validate_randomization, validate_settle_steps,
+)
 from src.simulation_config.poses import pose_from_isaac, pose_to_isaac, quat_wxyz_to_xyzw
 
 from src.simu_utils.simu_common_tools import astribot_simu_log
@@ -167,6 +174,10 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
     # Legacy fallback for callers without a robot profile. Profile-backed Eval
     # uses the same calibration for commands, feedback, and reset poses.
+    # Port PhysX rigid-body safety caps (maxAngularVelocity / depenetration launch
+    # guard) to MJWarp, which has no built-in per-body velocity clamping.
+    _MAX_DYNAMIC_LINEAR_VEL = 4.0
+    _MAX_DYNAMIC_ANGULAR_VEL = 50.0
     _GRIPPER_RAD_PER_PERCENT = 0.93 / 100.0
     _GRIPPER_JOINT_DIRECTIONS = {
         'L1': -1, 'L2': -1, 'R11': -1,
@@ -178,10 +189,12 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         'distal_damping': 35.0,
         'distal_effort_limit': 100.0,
         'distal_velocity_limit_sim': 20.0,
+        'distal_armature': 0.05,
         'secondary_stiffness': 1500.0,
         'secondary_damping': 20.0,
         'secondary_effort_limit': 60.0,
         'secondary_velocity_limit_sim': 20.0,
+        'secondary_armature': 0.03,
         'min_angle_deg': -0.5,
         'max_angle_deg': 60.5,
     }
@@ -199,11 +212,9 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         self.scene_simulation = normalize_scene_simulation(param.get('scene_simulation'))
         self.scene_object_specs = param.get('scene_objects', [])
         from src.simulation_config.physics_preset import physics_config
-        self.physics_preset = param.get('physics_preset', 'physx_xpbd')
+        self.physics_preset = param.get('physics_preset', DEFAULT_PHYSICS_PRESET)
         self.physics_config = physics_config(self.physics_preset, self.scene_object_specs)
-        if self.physics_preset in ('newton_vbd', 'newton_agipc'):
-            from src.simulation_config.asset_catalog import newton_s1_layer
-            self.newton_collision_layer = newton_s1_layer(self.scene_object_specs)
+        self.newton_collision_layer = newton_s1_layer(self.scene_object_specs)
         self.num_envs = param.get('num_envs', 1)
         self._render_key = None
         self._rgb_cache = {}
@@ -217,6 +228,9 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         self.robot_profile_data = param.get('robot_profile')
         self.resolved_robot_placement = None
         self._placement_publisher = None
+        self._scene_state_publisher = None
+        self._last_scene_publish = self._last_camera_preview = float('-inf')
+        self._active_fixed_layout = None
         self.robot_root_path = param.get('robot_root_path', SUPPORTED_ROBOT_ROOT)
         if self.robot_root_path != SUPPORTED_ROBOT_ROOT:
             raise ValueError('Isaac scene adapter requires /World/astribot_whole_body robot root')
@@ -285,10 +299,13 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             self.multi_robot_ros_interface.setup_env_camera_publishers(self.num_envs, self.camera_names)
         self.setup_joint_mapping()
         self._managed_idle_deadline = 0.0
-        if self.resolved_robot_placement is not None and self.node is not None:
+        if self.node is not None:
             from std_msgs.msg import String
-            self._placement_publisher = self.node.create_publisher(String, '/simulation/robot_placement', 10)
-            self._publish_robot_placement()
+            self._scene_state_publisher = self.node.create_publisher(String, '/simulation/scene_state', 10)
+            if self.resolved_robot_placement is not None:
+                self._placement_publisher = self.node.create_publisher(String, '/simulation/robot_placement', 10)
+                self._publish_robot_placement()
+            self.publish_scene_state(force=True)
 
         self.joint_names_all, self.controller_mode, self.joint_position_command_all, \
             self.joint_velocity_command_all, self.joint_torque_command_all = self.update_joint_states()
@@ -298,9 +315,12 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
     def setup_simulation_and_scene(self):
         import torch
         self.device = self.physics_device or ("cuda:0" if torch.cuda.is_available() else "cpu")
-        if self.physics_preset == 'physx_xpbd' and any(s['asset']['kind'] != 'none' for s in self.scene_object_specs):
-            if not str(self.device).startswith('cuda'):
-                raise ValueError('Deformable scene objects require GPU physics (cuda device)')
+        if not str(self.device).startswith('cuda'):
+            sdf_fingertips = (self.model_path.endswith(('.usd', '.usda'))
+                              and getattr(self, 'newton_collision_layer', None))
+            if sdf_fingertips or any(s['asset']['kind'] != 'none' or s['asset']['physics'].get('collision') == 'sdf'
+                                     for s in self.scene_object_specs):
+                raise ValueError('Newton deformables and SDF colliders require a CUDA physics device')
         if self.robot_placement_declaration is not None:
             from src.simulation_config.robot_profile import RobotProfile
             from src.simulation_config.robot_placement import resolve_robot_placement
@@ -324,14 +344,25 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         astribot_simu_log(f"Physics device: {self.device}, Fabric: {self.use_fabric}")
 
         scene_settings = dict(self.scene_simulation)
+        ground = scene_settings.get('ground')
+        if ground and ground.get('enabled', True):
+            scene_settings['ground'] = {'enabled': False}
+        else:
+            ground = None
         background = scene_settings.pop('background', None) if self.num_envs > 1 else None
         spawn_scene_environment(sim_utils, scene_settings)
 
         scene_cfg = InteractiveSceneCfg(
             num_envs=self.num_envs,
-            env_spacing=100.0 if self.num_envs > 1 else 3.0,
+            env_spacing=8.0 if self.num_envs > 1 else 3.0,
         )
 
+        if ground:
+            from isaaclab.assets import AssetBaseCfg
+            scene_cfg.ground = AssetBaseCfg(
+                prim_path='/World/ground',
+                spawn=sim_utils.GroundPlaneCfg(**({'color': tuple(ground['color'])} if 'color' in ground else {})),
+            )
         if background:
             from isaaclab.assets import AssetBaseCfg
             scene_cfg.background = AssetBaseCfg(
@@ -404,7 +435,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                     f'/World/envs/env_{i}/Robot/astribot_whole_body', transform.tolist())
 
         self.sim.reset()
-        if self.physics_preset == 'newton_vbd' and any(s['asset']['kind'] == 'cable' for s in self.scene_object_specs):
+        if any(s['asset']['kind'] == 'cable' for s in self.scene_object_specs):
             from src.simulation_config.physics_preset import cable_scene_gravity
             self._cable_scene_gravity = cable_scene_gravity(self.robot)
         if self.num_envs == 1:
@@ -565,41 +596,18 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 self._video_started.set()
 
     def _create_robot_config(self) -> ArticulationCfg:
+        from isaaclab.sim.schemas import UsdPhysicsRigidBodyCfg
+        from isaaclab_newton.sim.schemas import NewtonArticulationCfg
+        from src.simulation_config.physics_preset import spawn_newton_s1
+
         is_usd = self.model_path.endswith(('.usd', '.usda'))
-
+        properties = dict(rigid_props=[UsdPhysicsRigidBodyCfg(rigid_body_enabled=True)],
+                          articulation_props=[NewtonArticulationCfg(self_collision_enabled=True)])
         if is_usd:
-            spawn_cfg = sim_utils.UsdFileCfg(
-                usd_path=self.model_path,
-                activate_contact_sensors=True,
-                rigid_props=sim_utils.RigidBodyPropertiesCfg(
-                    disable_gravity=False,
-                    max_depenetration_velocity=1.0,
-                ),
-                articulation_props=sim_utils.ArticulationRootPropertiesCfg(
-                    enabled_self_collisions=True,
-                    solver_position_iteration_count=8,
-                    solver_velocity_iteration_count=4,
-                ),
-            )
-        else:
-            spawn_cfg = sim_utils.UrdfFileCfg(
-                asset_path=self.model_path,
-                activate_contact_sensors=True,
-                rigid_props=sim_utils.RigidBodyPropertiesCfg(
-                    disable_gravity=False,
-                    max_depenetration_velocity=1.0,
-                ),
-                articulation_props=sim_utils.ArticulationRootPropertiesCfg(
-                    enabled_self_collisions=True,
-                    solver_position_iteration_count=8,
-                    solver_velocity_iteration_count=4,
-                ),
-            )
-
-        if getattr(self, 'physics_preset', None) in ('newton_vbd', 'newton_agipc') and is_usd:
-            from src.simulation_config.physics_preset import spawn_newton_s1
-            spawn_cfg = sim_utils.UsdFileCfg(usd_path=self.model_path, func=spawn_newton_s1)
+            spawn_cfg = sim_utils.UsdFileCfg(usd_path=self.model_path, func=spawn_newton_s1, **properties)
             spawn_cfg.newton_collision_layer = self.newton_collision_layer
+        else:
+            spawn_cfg = sim_utils.UrdfFileCfg(asset_path=self.model_path, fix_base=True, **properties)
         from isaaclab.actuators import ImplicitActuatorCfg
 
         # All model joints now have disjoint groups, including head and torso 4.
@@ -615,18 +623,22 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                     stiffness=settings['stiffness'], damping=settings['damping'],
                     joint_effort_limit=settings['effort_limit'],
                     joint_velocity_limit=settings.get('velocity_limit_sim'),
+                    armature=settings.get('armature'),
+                    friction=settings.get('friction'),
                 )
                 actuators_cfg[f'gripper_{side}_distal_override'] = ImplicitActuatorCfg(
                     joint_names_expr=[f'^astribot_gripper_{side}_joint_(L11|R11)$'],
                     stiffness=parallel['distal_stiffness'], damping=parallel['distal_damping'],
                     joint_effort_limit=parallel['distal_effort_limit'],
                     joint_velocity_limit=parallel['distal_velocity_limit_sim'],
+                    armature=parallel['distal_armature'],
                 )
                 actuators_cfg[f'gripper_{side}_secondary_override'] = ImplicitActuatorCfg(
                     joint_names_expr=[f'^astribot_gripper_{side}_joint_(L2|R2)$'],
                     stiffness=parallel['secondary_stiffness'], damping=parallel['secondary_damping'],
                     joint_effort_limit=parallel['secondary_effort_limit'],
                     joint_velocity_limit=parallel['secondary_velocity_limit_sim'],
+                    armature=parallel['secondary_armature'],
                 )
             else:
                 actuators_cfg[name.replace('_control', '_override')] = ImplicitActuatorCfg(
@@ -635,6 +647,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                     joint_effort_limit=settings['effort_limit'],
                     # None preserves authored USD limits for angular joints.
                     joint_velocity_limit=settings.get('velocity_limit_sim'),
+                    armature=settings.get('armature'),
+                    friction=settings.get('friction'),
                 )
 
         placement = self.resolved_robot_placement
@@ -673,7 +687,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             if not np.isfinite(val):
                 raise ValueError(f"{name}.parallel_linkage.{key} must be finite")
             values[key] = val
-        for key in ('distal_stiffness', 'distal_damping', 'secondary_stiffness', 'secondary_damping'):
+        for key in ('distal_stiffness', 'distal_damping', 'distal_armature',
+                    'secondary_stiffness', 'secondary_damping', 'secondary_armature'):
             if values[key] < 0:
                 raise ValueError(f"{name}.parallel_linkage.{key} must be non-negative")
         for key in ('distal_effort_limit', 'distal_velocity_limit_sim',
@@ -689,7 +704,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         if name not in cls._CONTROL_PATTERNS:
             raise ValueError(f'Unknown joint control group: {name}')
         defaults = dict(stiffness=800.0, damping=40.0, effort_limit=400.0)
-        optional = set()
+        optional = {'armature', 'friction'}
         if name.startswith('torso'):
             defaults['gravity_compensation_scale'] = 0.0
         elif name.startswith(('head', 'arm')):
@@ -763,14 +778,16 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         if parallel and parallel.get('enabled'):
             side = 'left' if 'left' in name else 'right'
             subgroups = (
-                (('L1', 'R1'), values['stiffness'], values['damping'], values['effort_limit'], values['velocity_limit_sim']),
+                (('L1', 'R1'), values['stiffness'], values['damping'], values['effort_limit'],
+                 values['velocity_limit_sim'], values.get('armature')),
                 (('L11', 'R11'), parallel['distal_stiffness'], parallel['distal_damping'],
-                 parallel['distal_effort_limit'], parallel['distal_velocity_limit_sim']),
+                 parallel['distal_effort_limit'], parallel['distal_velocity_limit_sim'], parallel['distal_armature']),
                 (('L2', 'R2'), parallel['secondary_stiffness'], parallel['secondary_damping'],
-                 parallel['secondary_effort_limit'], parallel['secondary_velocity_limit_sim']),
+                 parallel['secondary_effort_limit'], parallel['secondary_velocity_limit_sim'], parallel['secondary_armature']),
             )
             all_ids = []
-            for suffixes, kp, kd, eff, vel in subgroups:
+            arm_writer = getattr(self.robot, 'write_joint_armature_to_sim', None)
+            for suffixes, kp, kd, eff, vel, arm in subgroups:
                 sub_ids = [self.joint_name_to_index[f'astribot_gripper_{side}_joint_{s}']
                            for s in suffixes if f'astribot_gripper_{side}_joint_{s}' in self.joint_name_to_index]
                 if not sub_ids:
@@ -781,6 +798,8 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                                     (eff, self.robot.write_joint_effort_limit_to_sim),
                                     (vel, self.robot.write_joint_velocity_limit_to_sim)):
                     writer(torch.full((num_envs, len(sub_ids)), val, device=self.device), joint_ids=sub_ids)
+                if arm is not None and arm_writer is not None:
+                    arm_writer(torch.full((num_envs, len(sub_ids)), arm, device=self.device), joint_ids=sub_ids)
             setattr(self, name, values)
             if all_ids:
                 self.robot.set_joint_effort_target(torch.zeros((num_envs, len(all_ids)), device=self.device), joint_ids=all_ids)
@@ -797,6 +816,12 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             limit = values['velocity_limit_sim']
             self.robot.write_joint_velocity_limit_to_sim(
                 torch.full((num_envs, len(ids)), limit, device=self.device), joint_ids=ids)
+        if 'armature' in values and hasattr(self.robot, 'write_joint_armature_to_sim'):
+            self.robot.write_joint_armature_to_sim(
+                torch.full((num_envs, len(ids)), values['armature'], device=self.device), joint_ids=ids)
+        if 'friction' in values and hasattr(self.robot, 'write_joint_friction_coefficient_to_sim'):
+            self.robot.write_joint_friction_coefficient_to_sim(
+                torch.full((num_envs, len(ids)), values['friction'], device=self.device), joint_ids=ids)
         setattr(self, name, values)
         self.robot.set_joint_effort_target(torch.zeros((num_envs, len(ids)), device=self.device), joint_ids=ids)
 
@@ -811,6 +836,36 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         for idx, joint_name in enumerate(all_joint_names):
             self.joint_name_to_index[joint_name] = idx
             self.joint_index_to_name[idx] = joint_name
+
+    def _clamp_dynamic_body_velocities(self):
+        """Enforce PhysX-style speed caps on dynamic rigid bodies after each substep."""
+        import torch
+
+        keys = getattr(self, 'scene_object_keys', None) or {}
+        dynamic = keys.get('dynamic')
+        scene = getattr(self, 'scene', None)
+        if not dynamic or not scene or not hasattr(scene, '__getitem__'):
+            return
+        max_lin = float(self._MAX_DYNAMIC_LINEAR_VEL)
+        max_ang = float(self._MAX_DYNAMIC_ANGULAR_VEL)
+        for key in dynamic.values():
+            body = self.scene[key]
+            raw = getattr(getattr(body, 'data', None), 'root_link_vel_w', None)
+            if raw is None:
+                continue
+            vel = raw.torch if hasattr(raw, 'torch') else raw
+            lin_norm = torch.linalg.norm(vel[:, :3], dim=-1, keepdim=True)
+            ang_norm = torch.linalg.norm(vel[:, 3:6], dim=-1, keepdim=True)
+            finite = torch.isfinite(vel)
+            exceeded = (lin_norm > max_lin) | (ang_norm > max_ang) | (~finite.all(dim=-1, keepdim=True))
+            if not bool(exceeded.any()):
+                continue
+            clamped = torch.where(finite, vel, torch.zeros_like(vel))
+            lin_c = torch.linalg.norm(clamped[:, :3], dim=-1, keepdim=True)
+            ang_c = torch.linalg.norm(clamped[:, 3:6], dim=-1, keepdim=True)
+            clamped[:, :3] = clamped[:, :3] * torch.clamp(max_lin / lin_c.clamp_min(1e-9), max=1.0)
+            clamped[:, 3:6] = clamped[:, 3:6] * torch.clamp(max_ang / ang_c.clamp_min(1e-9), max=1.0)
+            body.write_root_velocity_to_sim(clamped)
 
     def step(self, action: np.ndarray) -> tuple:
         # Replay keeps its existing live camera/video path.
@@ -834,12 +889,14 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                     self.scene.write_data_to_sim()
                     self.sim.step(render=False)
                     self.scene.update(dt=self.dt/self.physics_substeps)
+                    self._clamp_dynamic_body_velocities()
                 if self.render_mode == 'human' or self.camera_names or self.third_person_camera_cfg:
                     self.sim.render()
 
             self._capture_video_frame()
             self.render()
             self._publish_robot_placement()
+            self.publish_scene_state()
 
             step_end_time = time.time()
             self.real_time_fps = 1 / (step_end_time - step_begin_time) if (step_end_time - step_begin_time) > 0 else 50
@@ -893,11 +950,16 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         self.joint_torque_command_all = [0.] * len(names)
         self._apply_control()
         substeps=getattr(self,'physics_substeps',1)
+        clamp = getattr(self, '_clamp_dynamic_body_velocities', None)
         for _ in range(substeps):
             self.scene.write_data_to_sim()
             self.sim.step(render=False)
             self.scene.update(dt=self.dt/substeps)
-        self.managed_publish_feedback()
+            if clamp is not None:
+                clamp()
+        self.managed_publish_feedback()  # Includes the throttled scene-state publication.
+        if getattr(self, 'camera_names', ()):
+            self._publish_camera_preview()
         self._managed_video_tick()
 
     def managed_reset_wave(self, assignments):
@@ -935,17 +997,49 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             self.sim.step(render=False)
             self.scene.update(dt=self.dt / self.physics_substeps)
             restore()
-        for _ in range((self.task_reset or {}).get('settle_steps', 0)):
+        reset_config = self.task_reset or {}
+        grasp = reset_config.get('cloth_grasp')
+        hold_steps = grasp['hold_steps'] if grasp else 0
+        initialization_steps = (hold_steps + reset_config.get('settle_steps', 0)) if assignments else 0
+        if grasp and initialization_steps:
+            from src.simulation_config.isaac_cloth_object import grasp_patch, hold_patch
+            self.sim.forward()
+            self.scene.update(dt=self.dt)
+            body = self.scene[self.scene_object_keys['deformable'][grasp['object']]['key']]
+            patch = grasp_patch(body, grasp['radius_m'])
+        for step in range(initialization_steps):
             self.robot.write_joint_state_to_sim(joints, velocity)
+            self.robot.set_joint_position_target(joints)
             for _ in range(self.physics_substeps):
+                if step < hold_steps:
+                    hold_patch(body, patch)
                 self.scene.write_data_to_sim()
                 self.sim.step(render=False)
                 self.scene.update(dt=self.dt / self.physics_substeps)
         self.robot.write_joint_state_to_sim(joints, velocity)
-        if self.physics_preset == 'physx_xpbd':
-            self.sim.physics_sim_view.update_articulations_kinematic()
         self.sim.forward()
         self.scene.update(dt=self.dt)
+        self._warm_tiled_cameras()
+        self.publish_scene_state(force=True)
+
+    def _warm_tiled_cameras(self):
+        cameras = getattr(self, 'camera_names', ())
+        if not cameras or getattr(self, 'num_envs', 1) <= 1 or not hasattr(self.sim, 'render'):
+            return
+        # Cold headless tiled RTX render products leave tiles 1..N-1 at the USD default pose
+        # on the first render pass; 2 warmup passes on cold start (1 on later resets) ensure
+        # the captured reset snapshot has fresh poses and converged RTPT shading on all envs
+        # without advancing physics.
+        passes = 2 if not getattr(self, '_tiled_cameras_warmed', False) else 1
+        for _ in range(passes):
+            self.sim.render()
+            for camera in cameras:
+                self.scene[camera].update(0.0, force_recompute=True)
+        self._tiled_cameras_warmed = True
+        self._render_key = None
+        self._refreshed_cameras.clear()
+        self._jpeg_cache.clear()
+        self._rgb_cache.clear()
 
     def managed_step_wave(self, commands):
         if not self.managed_evaluation or not self.sim.is_playing():
@@ -964,9 +1058,14 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             self.scene.write_data_to_sim()
             self.sim.step(render=False)
             self.scene.update(dt=self.dt / self.physics_substeps)
+            self._clamp_dynamic_body_velocities()
         self.managed_publish_feedback()
 
     def managed_diagnostics_start(self, directory):
+        if os.environ.get('ASTRIBOT_TOWEL_REPLAY') == '1':
+            from src.evaluation.towel_replay import TowelReplayDiagnostics
+            self._grasp_diagnostics = TowelReplayDiagnostics(self, directory)
+            return self._grasp_diagnostics.metadata
         from src.evaluation.grasp_diagnostics import GraspDiagnostics
         self._grasp_diagnostics = None
         try:
@@ -1038,6 +1137,20 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 self.get_joint_positions(names), self.get_joint_velocities(names),
                 self.get_joint_accelerations(names), self.get_joint_torques(names))
         self._publish_robot_placement()
+        self.publish_scene_state()
+
+    def _publish_camera_preview(self):
+        if self.num_envs != 1 or time.monotonic() - self._last_camera_preview < 0.1:
+            return
+        interface = self.multi_robot_ros_interface
+        cameras = [c for c in self.camera_names if interface.sdk_camera_subscribed(c)]
+        if cameras:
+            from std_msgs.msg import Header
+            header = Header(stamp=interface.get_timestamp(), frame_id='simulation')
+            for camera in cameras:
+                payload, _, _ = self._managed_jpeg(camera, 0)
+                interface.publish_sdk_camera_jpeg(camera, payload, header)
+            self._last_camera_preview = time.monotonic()
 
     def _render_managed_boundary(self):
         key = (getattr(self, 'reset_generation', 0), self.sim.get_physics_step_count())
@@ -1203,7 +1316,7 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             self.robot.set_joint_effort_target(effort, joint_ids=[joint_idx])
 
     def _torso_joint_1_gravity_effort(self):
-        """PhysX generalized effort opposing gravity; only the chosen DOF is applied."""
+        """Return the Newton gravity compensation effort for the first torso DOF."""
         idx = self.joint_name_to_index["astribot_torso_joint_1"]
         forces = self.robot.data.gravity_compensation_forces.torch
         if not self.robot.is_fixed_base:
@@ -1286,8 +1399,12 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         self.scene.reset()
         fixed_layout = (options or {}).get('fixed_layout')
-        self._restore_initial_state(fixed_layout=fixed_layout)
+        layout = (options or {}).get('layout')
+        sampled = self._resolve_layout_overrides(fixed_layout, layout) if layout is not None else None
+        self._restore_initial_state(fixed_layout=fixed_layout, sampled=sampled)
+        self._active_fixed_layout = fixed_layout
         self._publish_robot_placement()
+        self.publish_scene_state(force=True)
 
         self.reset_flag = False
 
@@ -1296,52 +1413,63 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
 
         return observation, info
 
-    def _restore_initial_state(self, *, fixed_layout=None):
+    def _restore_robot_state(self, fixed_layout, *, reset_actuators=False):
+        if reset_actuators:
+            self.robot.reset()
+        pose = self.robot.data.default_root_pose.torch
+        pose[:] = pose.new_tensor(pose_to_isaac(self.resolved_robot_placement['articulation_root_pose_world']))
+        velocity = self.robot.data.default_root_vel.torch
+        velocity.zero_()
+        self.robot.write_root_pose_to_sim(pose)
+        self.robot.write_root_velocity_to_sim(velocity)
+        joints = self.robot.data.default_joint_pos.torch
+        initial = self.resolved_robot_placement['initial_joint_positions']
+        if fixed_layout is not None:
+            initial = fixed_layout['joints']
+            joints = joints.new_tensor([[initial.get(name, 0.) for name in self.robot.data.joint_names]])
+        velocity = self.robot.data.default_joint_vel.torch.clone()
+        velocity.zero_()
+        self.robot.write_joint_state_to_sim(joints, velocity)
+        self.robot.set_joint_position_target(joints)
+        if fixed_layout is not None or reset_actuators:
+            self.robot.set_joint_velocity_target(velocity)
+            self.robot.set_joint_effort_target(velocity)
+        grippers = {item['part']: item for item in self.robot_profile_data['grippers'].values()}
+        for part, interface in self.robot_dict.items():
+            values = [initial[name] for name in self.robot_joint_map[part]]
+            if part in grippers:
+                gripper = grippers[part]
+                measured = self.robot_joint_map[part][0]
+                values = [values[0] / (gripper['model_joints'][measured] * gripper['radians_per_percent'])]
+            interface.controller_mode = 1
+            interface.joint_position_command = values
+            interface.joint_velocity_command = [0.] * len(values)
+            interface.joint_torque_command = [0.] * len(values)
+        return joints, velocity
+
+    def _restore_initial_state(self, *, fixed_layout=None, sampled=None):
         """Creation and reset consume the same resolved placement and joint pose."""
+        interactive = sampled is not None
         if hasattr(self, 'joint_target_filter'):
             self.joint_target_filter.reset()
-        self._apply_gripper_position_limits()
+        if getattr(self, 'gripper_left_control', None) or getattr(self, 'gripper_right_control', None):
+            self._apply_gripper_position_limits()
         if self.resolved_robot_placement is not None:
-            pose = self.robot.data.default_root_pose.torch
-            pose[:] = pose.new_tensor(pose_to_isaac(self.resolved_robot_placement['articulation_root_pose_world']))
-            velocity = self.robot.data.default_root_vel.torch
-            velocity.zero_()
-            self.robot.write_root_pose_to_sim(pose)
-            self.robot.write_root_velocity_to_sim(velocity)
-            joints = self.robot.data.default_joint_pos.torch
-            initial = self.resolved_robot_placement['initial_joint_positions']
-            if fixed_layout is not None:
-                initial = fixed_layout['joints']
-                joints = joints.new_tensor([[initial.get(name, 0.) for name in self.robot.data.joint_names]])
-            velocity = self.robot.data.default_joint_vel.torch.clone()
-            velocity.zero_()
-            self.robot.write_joint_state_to_sim(joints, velocity)
-            self.robot.set_joint_position_target(joints)
-            if fixed_layout is not None:
-                self.robot.set_joint_velocity_target(velocity)
-                self.robot.set_joint_effort_target(velocity)
-            grippers = {item['part']: item for item in self.robot_profile_data['grippers'].values()}
-            for part, interface in self.robot_dict.items():
-                values = [initial[name] for name in self.robot_joint_map[part]]
-                if part in grippers:
-                    gripper = grippers[part]
-                    measured = self.robot_joint_map[part][0]
-                    values = [values[0] / (gripper['model_joints'][measured] * gripper['radians_per_percent'])]
-                interface.controller_mode = 1
-                interface.joint_position_command = values
-                interface.joint_velocity_command = [0.] * len(values)
-                interface.joint_torque_command = [0.] * len(values)
+            joints, velocity = self._restore_robot_state(fixed_layout, reset_actuators=interactive)
         from src.simulation_config.isaac_scene_objects import reset_scene_objects
-        sampled = None
-        if fixed_layout is not None:
+        if not interactive and fixed_layout is not None:
             sampled = fixed_layout['objects']
-        elif self.task_reset is not None:
+        elif not interactive and self.task_reset is not None:
             from src.simulation_config.task_reset import sample_task_objects
             sampled = sample_task_objects(self.task_scene, self.task_reset, self.np_random)
         self.last_reset_layout = sampled
         reset_scene_objects(self.scene, self.scene_object_keys, sampled=sampled)
         self.scene.write_data_to_sim()
-        if fixed_layout is not None:
+        measured_cloth = any(entry.get('initial_nodal_state')
+                             for entry in self.scene_object_keys.get('deformable', {}).values())
+        if interactive or fixed_layout is not None or (
+            measured_cloth and self.managed_evaluation and self.resolved_robot_placement is not None
+        ):
             # A physics tick propagates the new camera mounts and deformable skins.
             # Restore the exact placement and zero velocities before policy step 0.
             self.sim.step(render=False)
@@ -1350,10 +1478,10 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
             reset_scene_objects(self.scene, self.scene_object_keys, sampled=sampled)
             self.scene.write_data_to_sim()
         if self.resolved_robot_placement is not None:
-            if getattr(self, 'physics_preset', 'physx_xpbd') == 'physx_xpbd':
-                self.sim.physics_sim_view.update_articulations_kinematic()
             self.sim.forward()
-        self.scene.update(dt=self.dt)
+        self.scene.update(dt=0.0 if interactive else self.dt)
+        if interactive:
+            return
         # Initialization physics is completed before managed step 0 is returned.
         # Hold the robot pose during optional center grasp, then free settling.
         reset_config = self.task_reset or {}
@@ -1377,8 +1505,6 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
         if initialization_steps:
             self.robot.write_joint_state_to_sim(self.robot.data.default_joint_pos.torch,
                                                 self.robot.data.default_joint_vel.torch * 0)
-            if getattr(self, 'physics_preset', 'physx_xpbd') == 'physx_xpbd':
-                self.sim.physics_sim_view.update_articulations_kinematic()
             self.sim.forward()
             self.scene.update(dt=self.dt)
 
@@ -1396,6 +1522,422 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                  'declaration': resolved['declaration'],
                  'robot_control_sha256': resolved['robot_control_sha256'], 'resolved': resolved}
         self._placement_publisher.publish(String(data=json.dumps(value, allow_nan=False)))
+
+    def scene_state(self, env_id=0) -> dict:
+        from src.simulation_config.isaac_scene_objects import read_scene_object_states
+        origin = self.scene.env_origins[env_id].detach().cpu().numpy() if self.num_envs > 1 else None
+
+        def links(body):
+            poses = pose_from_isaac(body.data.body_link_pose_w.torch[env_id].detach().cpu().numpy())
+            if origin is not None:
+                poses[:, :3] -= origin
+            return dict(zip(body.body_names, poses.tolist()))
+
+        objects = read_scene_object_states(self.scene, self.scene_object_keys, env_id=env_id)
+        for spec in self.scene_object_specs:
+            name, asset = spec['name'], spec['asset']
+            body_type = asset['physics']['body_type']
+            if body_type == 'static' and name not in objects:
+                objects[name] = {'pose_world': list(spec['pose_world']), 'source': 'configured_static_pose'}
+            obj = objects[name]
+            obj.update(asset_id=asset['name'], kind=asset['kind'], body_type=body_type, scale=list(spec['scale']))
+            if body_type in ('static', 'kinematic'):
+                obj['surfaces'] = asset.get('surfaces', {})
+            if body_type == 'articulation':
+                obj['link_poses_world'] = links(self.scene[self.scene_object_keys['articulation'][name]])
+            if 'segment_poses_xyzw' in obj:
+                segments = pose_from_isaac(obj.pop('segment_poses_xyzw'))
+                if origin is not None:
+                    segments[:, :3] -= origin
+                obj['segment_poses_world'] = segments.tolist()
+        step = int(self.sim.get_physics_step_count())
+        sim_time = self.sim.current_time if hasattr(self.sim, 'current_time') else step * self.sim.get_physics_dt()
+        return {'schema_version': 1, 'sim_time_s': float(sim_time), 'physics_step': step,
+                'reset_generation': int(getattr(self, 'reset_generation', 0)),
+                'robot_bodies': links(self.robot), 'objects': objects}
+
+    def publish_scene_state(self, *, force=False, meta=None):
+        publisher = self._scene_state_publisher
+        if publisher is None or publisher.get_subscription_count() == 0:
+            return
+        if not force and time.monotonic() - self._last_scene_publish < 1.0 / 30:
+            return
+        from std_msgs.msg import String
+        payload = self.scene_state()
+        if meta:
+            payload.update(meta)
+        publisher.publish(String(data=json.dumps(payload, allow_nan=False)))
+        self._last_scene_publish = time.monotonic()
+
+    def _finish_scene_edit(self, *, robot_reset=False):
+        self.reset_generation = getattr(self, 'reset_generation', 0) + 1
+        self.publish_scene_state(force=True)
+        if robot_reset:
+            self.managed_publish_feedback()
+        return self.scene_state()
+
+    def _kinematic_pose(self, name):
+        body = self.scene[self.scene_object_keys['kinematic'][name]]
+        return pose_from_isaac(body.data.root_link_pose_w.torch[0].detach().cpu().numpy()).tolist()
+
+    def _require_single_scene(self):
+        if self.num_envs != 1:
+            raise SceneRequestError('interactive scene ops require single environment')
+
+    def set_scene_object_poses(self, poses, *, settle_steps=0) -> dict:
+        from src.simulation_config.isaac_scene_objects import reset_scene_objects
+        self._require_single_scene()
+        try:
+            validate_settle_steps(settle_steps)
+            sampled = resolve_interactive_poses(self.task_scene, self.scene_object_specs, self.scene_object_keys, poses,
+                                                read_kinematic_pose=self._kinematic_pose)
+        except (ValueError, OverflowError) as error:
+            raise SceneRequestError(str(error)) from error
+        if settle_steps:
+            targets = self.robot.data.joint_pos_target.torch.clone()
+        reset_scene_objects(self.scene, self.scene_object_keys, sampled=sampled)
+        self.scene.write_data_to_sim()
+        self.sim.forward()
+        self.scene.update(dt=0.0)
+        if settle_steps:
+            for _ in range(settle_steps):
+                self.robot.set_joint_position_target(targets)
+                self.scene.write_data_to_sim()
+                self.sim.step(render=False)
+                self.scene.update(dt=self.dt / self.physics_substeps)
+                self._clamp_dynamic_body_velocities()
+            self.sim.forward()
+            self.scene.update(dt=0.0)
+        return self._finish_scene_edit()
+
+    def randomize_scene_objects(self, *, seed=None, objects=None, surface=None, min_separation=0.05,
+                                yaw_range_degrees=None) -> dict:
+        self._require_single_scene()
+        options = dict(objects=objects, surface=surface, min_separation=min_separation, yaw_range_degrees=yaw_range_degrees)
+        try:
+            validate_randomization(seed=seed, **options)
+            seed = secrets.randbits(31) if seed is None else seed
+            sampled = sample_interactive_objects(self.task_scene, self.task_reset, np.random.default_rng(seed),
+                                                 read_kinematic_pose=self._kinematic_pose, **options)
+        except (ValueError, OverflowError) as error:
+            raise SceneRequestError(str(error)) from error
+        poses = {name: item['pose_world'] for name, item in sampled.items()}
+        return {'seed': seed, 'sampled': poses, 'scene_state': self.set_scene_object_poses(poses)}
+
+    def reset_robot_only(self, *, settle_steps=0) -> dict:
+        from src.simulation_config.isaac_scene_objects import read_scene_object_states, reset_scene_objects
+        self._require_single_scene()
+        if settle_steps:
+            try:
+                validate_settle_steps(settle_steps)
+            except (ValueError, OverflowError) as error:
+                raise SceneRequestError(str(error)) from error
+        keys = self.scene_object_keys
+        objects = read_scene_object_states(self.scene, keys, env_id=0)
+        # A rigid pose cannot reconstruct bent cables or the shape of a folded cloth.
+        nodal, segments, articulation_joints = {}, {}, {}
+        for name, entry in keys.get('deformable', {}).items():
+            body = self.scene[entry['key']]
+            state = getattr(body.data, 'nodal_state_w', None)
+            if state is not None:
+                nodal[name] = state.torch.clone()
+                nodal[name][..., 3:] = 0
+        for name, entry in keys.get('cable', {}).items():
+            body = self.scene[entry['key']]
+            if name in objects and 'segment_poses_xyzw' in objects[name]:
+                segments[name] = body.data.segment_pose_w.torch.clone()
+        for name, key in keys.get('articulation', {}).items():
+            articulation_joints[key] = self.scene[key].data.joint_pos.torch.clone()
+        pose_only = {name: objects[name] for group in ('deformable', 'cable') for name in keys.get(group, {})
+                     if name not in nodal and name not in segments}
+        self.joint_target_filter.reset()
+        self._apply_gripper_position_limits()
+        joints, velocity = self._restore_robot_state(self._active_fixed_layout, reset_actuators=True)
+        self.scene.write_data_to_sim()
+        self.sim.step(render=False)
+        self.scene.update(dt=self.dt / self.physics_substeps)
+        self.robot.write_joint_state_to_sim(joints, velocity)
+        # Restore rigid roots directly so object actuator and force buffers survive the robot reset.
+        for kind in ('dynamic', 'kinematic', 'articulation'):
+            for name, key in keys.get(kind, {}).items():
+                body = self.scene[key]
+                pose = body.data.default_root_pose.torch.new_tensor(pose_to_isaac(objects[name]['pose_world']))
+                body.write_root_pose_to_sim(pose.reshape(1, 7))
+                if kind in ('dynamic', 'articulation'):
+                    body.write_root_velocity_to_sim(body.data.default_root_vel.torch * 0)
+        if pose_only:
+            reset_scene_objects(self.scene, keys, sampled=pose_only)
+        for key, positions in articulation_joints.items():
+            self.scene[key].write_joint_state_to_sim(positions, positions * 0)
+        for name, state in nodal.items():
+            self.scene[keys['deformable'][name]['key']].write_nodal_state_to_sim(state)
+        for name, poses in segments.items():
+            body = self.scene[keys['cable'][name]['key']]
+            body.write_segment_pose_to_sim_index(segment_pose=poses)
+            body.write_segment_velocity_to_sim_index(segment_velocity=body.data.segment_velocity_w.torch * 0)
+        self.scene.write_data_to_sim()
+        self.sim.forward()
+        self.scene.update(dt=0.0)
+        if settle_steps:
+            for _ in range(settle_steps):
+                self.robot.write_joint_state_to_sim(joints, velocity)
+                self.robot.set_joint_position_target(joints)
+                for _ in range(self.physics_substeps):
+                    self.scene.write_data_to_sim()
+                    self.sim.step(render=False)
+                    self.scene.update(dt=self.dt / self.physics_substeps)
+                    self._clamp_dynamic_body_velocities()
+            self.robot.write_joint_state_to_sim(joints, velocity)
+            self.sim.forward()
+            self.scene.update(dt=0.0)
+        return self._finish_scene_edit(robot_reset=True)
+
+    def _resolve_layout_overrides(self, fixed_layout, layout):
+        sampled = {spec['name']: spec for spec in self.scene_object_specs
+                   if spec['asset']['physics']['body_type'] != 'static'}
+        if fixed_layout is not None:
+            sampled.update(fixed_layout['objects'])
+        if layout is not None:
+            try:
+                overrides = resolve_interactive_poses(self.task_scene, self.scene_object_specs,
+                                                      self.scene_object_keys, layout, placements=False)
+            except (ValueError, OverflowError) as error:
+                raise SceneRequestError(str(error)) from error
+            for name, item in overrides.items():
+                sampled[name] = dict(sampled[name], pose_world=item['pose_world'])
+        return sampled
+
+    def reset_scene_and_robot(self, *, layout=None) -> dict:
+        self._require_single_scene()
+        sampled = self._resolve_layout_overrides(self._active_fixed_layout, layout)
+        self._restore_initial_state(fixed_layout=self._active_fixed_layout, sampled=sampled)
+        return self._finish_scene_edit(robot_reset=True)
+
+    @staticmethod
+    def _validate_state_path(state_path) -> Path:
+        if not isinstance(state_path, str) or not state_path or not state_path.endswith('.npz'):
+            raise SceneRequestError('state_path must be an absolute .npz file path')
+        path = Path(state_path)
+        if not path.is_absolute() or '..' in path.parts:
+            raise SceneRequestError('state_path must be an absolute normalized path')
+        return path
+
+    def capture_full_state(self, state_path: str) -> dict:
+        """Persist complete single-env robot + scene physics & controller state to .npz."""
+        import tempfile
+        self._require_single_scene()
+        path = self._validate_state_path(state_path)
+        keys = self.scene_object_keys
+        arrays = {}
+
+        arrays['robot__root_pose_w'] = self.robot.data.root_link_pose_w.torch[0].detach().cpu().numpy().copy()
+        arrays['robot__root_vel_w'] = self.robot.data.root_link_vel_w.torch[0].detach().cpu().numpy().copy()
+        arrays['robot__joint_pos'] = self.robot.data.joint_pos.torch[0].detach().cpu().numpy().copy()
+        arrays['robot__joint_vel'] = self.robot.data.joint_vel.torch[0].detach().cpu().numpy().copy()
+        j_target = getattr(self.robot.data, 'joint_pos_target', None)
+        arrays['robot__joint_pos_target'] = (
+            j_target.torch[0].detach().cpu().numpy().copy()
+            if j_target is not None else arrays['robot__joint_pos'].copy()
+        )
+
+        articulation_has_target = {}
+        deformable_has_kin_target = {}
+        for kind in ('dynamic', 'kinematic', 'articulation'):
+            for name, key in keys.get(kind, {}).items():
+                body = self.scene[key]
+                arrays[f'obj__{kind}__{name}__root_pose_w'] = body.data.root_link_pose_w.torch[0].detach().cpu().numpy().copy()
+                if kind in ('dynamic', 'articulation'):
+                    arrays[f'obj__{kind}__{name}__root_vel_w'] = body.data.root_link_vel_w.torch[0].detach().cpu().numpy().copy()
+                if kind == 'articulation':
+                    arrays[f'obj__articulation__{name}__joint_pos'] = body.data.joint_pos.torch[0].detach().cpu().numpy().copy()
+                    arrays[f'obj__articulation__{name}__joint_vel'] = body.data.joint_vel.torch[0].detach().cpu().numpy().copy()
+                    atgt = getattr(body.data, 'joint_pos_target', None)
+                    articulation_has_target[name] = atgt is not None
+                    if atgt is not None:
+                        arrays[f'obj__articulation__{name}__joint_pos_target'] = atgt.torch[0].detach().cpu().numpy().copy()
+
+        for name, entry in keys.get('deformable', {}).items():
+            body = self.scene[entry['key']]
+            arrays[f'obj__deformable__{name}__nodal_state_w'] = body.data.nodal_state_w.torch[0].detach().cpu().numpy().copy()
+            ktgt = getattr(body.data, 'nodal_kinematic_target', None)
+            deformable_has_kin_target[name] = ktgt is not None
+            if ktgt is not None:
+                arrays[f'obj__deformable__{name}__nodal_kinematic_target'] = ktgt.torch[0].detach().cpu().numpy().copy()
+
+        for name, entry in keys.get('cable', {}).items():
+            body = self.scene[entry['key']]
+            arrays[f'obj__cable__{name}__segment_pose_w'] = body.data.segment_pose_w.torch[0].detach().cpu().numpy().copy()
+            arrays[f'obj__cable__{name}__segment_velocity_w'] = body.data.segment_velocity_w.torch[0].detach().cpu().numpy().copy()
+
+        target_filter = getattr(self, 'joint_target_filter', None)
+        filter_prev = (
+            {k: float(v) for k, v in target_filter.previous.items()}
+            if target_filter is not None else {}
+        )
+        meta = {
+            'schema_version': 1,
+            'robot_joint_names': list(self.robot.data.joint_names),
+            'filter_previous': filter_prev,
+            'dynamic_names': sorted(keys.get('dynamic', {}).keys()),
+            'kinematic_names': sorted(keys.get('kinematic', {}).keys()),
+            'articulation_names': sorted(keys.get('articulation', {}).keys()),
+            'deformable_names': sorted(keys.get('deformable', {}).keys()),
+            'cable_names': sorted(keys.get('cable', {}).keys()),
+            'articulation_has_target': articulation_has_target,
+            'deformable_has_kin_target': deformable_has_kin_target,
+        }
+        arrays['meta_json'] = np.frombuffer(json.dumps(meta, allow_nan=False).encode('utf-8'), dtype=np.uint8)
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.snapshot-', suffix='.tmp', delete=False) as stream:
+                temporary = Path(stream.name)
+                np.savez_compressed(stream, **arrays)
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None and temporary.exists():
+                temporary.unlink()
+        return self.scene_state()
+
+    def restore_full_state(self, state_path: str, *, zero_velocities: bool = True) -> dict:
+        """Restore complete single-env robot + scene physics & controller state from .npz."""
+        self._require_single_scene()
+        if type(zero_velocities) is not bool:
+            raise SceneRequestError('zero_velocities must be boolean')
+        path = self._validate_state_path(state_path)
+        if not path.is_file():
+            raise SceneRequestError(f'snapshot physics file does not exist: {path}')
+        try:
+            with np.load(path, allow_pickle=False) as loaded:
+                data = {k: loaded[k] for k in loaded.files}
+            meta = json.loads(bytes(data['meta_json'].tolist()).decode('utf-8'))
+        except Exception as error:
+            raise SceneRequestError(f'could not read snapshot physics state: {error}') from error
+
+        if meta.get('schema_version') != 1:
+            raise SceneRequestError('unsupported snapshot physics schema_version')
+        if meta.get('robot_joint_names') != list(self.robot.data.joint_names):
+            raise SceneRequestError('snapshot robot joints do not match current simulation')
+        keys = self.scene_object_keys
+        for group in ('dynamic', 'kinematic', 'articulation', 'deformable', 'cable'):
+            if sorted(meta.get(f'{group}_names', [])) != sorted(keys.get(group, {}).keys()):
+                raise SceneRequestError(f'snapshot {group} objects do not match current simulation')
+
+        ref = self.robot.data.default_joint_pos.torch
+        r_root_pose = ref.new_tensor(data['robot__root_pose_w']).reshape(1, 7)
+        r_root_vel = (ref.new_zeros((1, 6)) if zero_velocities
+                      else ref.new_tensor(data['robot__root_vel_w']).reshape(1, 6))
+        r_jpos = ref.new_tensor(data['robot__joint_pos']).reshape(1, -1)
+        r_jvel = (ref.new_zeros(r_jpos.shape) if zero_velocities
+                  else ref.new_tensor(data['robot__joint_vel']).reshape(1, -1))
+        r_jtarget = ref.new_tensor(data['robot__joint_pos_target']).reshape(1, -1)
+        r_zeros = ref.new_zeros(r_jpos.shape)
+
+        rigid_tensors = []
+        for kind in ('dynamic', 'kinematic', 'articulation'):
+            for name, key in keys.get(kind, {}).items():
+                body = self.scene[key]
+                bref = body.data.default_root_pose.torch
+                pose = bref.new_tensor(data[f'obj__{kind}__{name}__root_pose_w']).reshape(1, 7)
+                vel = None
+                if kind in ('dynamic', 'articulation'):
+                    vel = (bref.new_zeros((1, 6)) if zero_velocities
+                           else bref.new_tensor(data[f'obj__{kind}__{name}__root_vel_w']).reshape(1, 6))
+                art_q = art_qd = art_tgt = None
+                if kind == 'articulation':
+                    art_q = bref.new_tensor(data[f'obj__articulation__{name}__joint_pos']).reshape(1, -1)
+                    art_qd = (bref.new_zeros(art_q.shape) if zero_velocities
+                              else bref.new_tensor(data[f'obj__articulation__{name}__joint_vel']).reshape(1, -1))
+                    tkey = f'obj__articulation__{name}__joint_pos_target'
+                    if tkey in data:
+                        art_tgt = bref.new_tensor(data[tkey]).reshape(1, -1)
+                rigid_tensors.append((kind, body, pose, vel, art_q, art_qd, art_tgt))
+
+        deformable_tensors = []
+        for name, entry in keys.get('deformable', {}).items():
+            body = self.scene[entry['key']]
+            dref = body.data.default_nodal_state_w.torch
+            nodal = dref.new_tensor(data[f'obj__deformable__{name}__nodal_state_w']).reshape(dref.shape)
+            if zero_velocities:
+                nodal[..., 3:] = 0
+            kkey = f'obj__deformable__{name}__nodal_kinematic_target'
+            ktgt = (body.data.nodal_kinematic_target.torch.new_tensor(data[kkey]).reshape(
+                body.data.nodal_kinematic_target.torch.shape)
+                if kkey in data and body.data.nodal_kinematic_target is not None else None)
+            deformable_tensors.append((body, nodal, ktgt))
+
+        cable_tensors = []
+        for name, entry in keys.get('cable', {}).items():
+            body = self.scene[entry['key']]
+            cref = body.data.default_segment_pose_w.torch
+            spose = cref.new_tensor(data[f'obj__cable__{name}__segment_pose_w']).reshape(cref.shape)
+            svel = (body.data.segment_velocity_w.torch * 0 if zero_velocities
+                    else body.data.segment_velocity_w.torch.new_tensor(
+                        data[f'obj__cable__{name}__segment_velocity_w']).reshape(body.data.segment_velocity_w.torch.shape))
+            cable_tensors.append((body, spose, svel))
+
+        if hasattr(self, 'joint_target_filter'):
+            self.joint_target_filter.reset()
+            for jname, val in (meta.get('filter_previous') or {}).items():
+                if jname in self.joint_target_filter.settings:
+                    self.joint_target_filter.previous[jname] = float(val)
+        self._apply_gripper_position_limits()
+        self.robot.reset()
+
+        def write_all():
+            self.robot.write_root_pose_to_sim(r_root_pose)
+            self.robot.write_root_velocity_to_sim(r_root_vel)
+            self.robot.write_joint_state_to_sim(r_jpos, r_jvel)
+            self.robot.set_joint_position_target(r_jtarget)
+            self.robot.set_joint_velocity_target(r_zeros)
+            self.robot.set_joint_effort_target(r_zeros)
+            self._apply_gravity_targets()
+            for kind, body, pose, vel, art_q, art_qd, art_tgt in rigid_tensors:
+                body.write_root_pose_to_sim(pose)
+                if kind in ('dynamic', 'articulation'):
+                    body.write_root_velocity_to_sim(vel)
+                if kind == 'articulation':
+                    body.write_joint_state_to_sim(art_q, art_qd)
+                    if art_tgt is not None:
+                        body.set_joint_position_target(art_tgt)
+            for body, nodal, ktgt in deformable_tensors:
+                body.write_nodal_state_to_sim(nodal)
+                if ktgt is not None:
+                    body.write_nodal_kinematic_target_to_sim(ktgt)
+            for body, spose, svel in cable_tensors:
+                body.write_segment_pose_to_sim_index(segment_pose=spose)
+                body.write_segment_velocity_to_sim_index(segment_velocity=svel)
+
+        # Propagate USD camera mounts and deformable skins with one sync substep, then
+        # restore exact saved coordinates and actuator targets before the next policy step.
+        write_all()
+        self.scene.write_data_to_sim()
+        self.sim.step(render=False)
+        self.scene.update(dt=self.dt / self.physics_substeps)
+        write_all()
+        self.scene.write_data_to_sim()
+        self.sim.forward()
+        self.scene.update(dt=0.0)
+
+        # Keep legacy ROS interface command buffers aligned with restored actuator targets.
+        target_cpu = r_jtarget[0].detach().cpu().numpy()
+        grippers = {item['part']: item for item in self.robot_profile_data['grippers'].values()} if self.robot_profile_data else {}
+        for part, interface in self.robot_dict.items():
+            names = self.robot_joint_map[part]
+            if part in grippers:
+                gripper = grippers[part]
+                measured = names[0]
+                idx = self.joint_name_to_index[measured]
+                values = [float(target_cpu[idx]) / (gripper['model_joints'][measured] * gripper['radians_per_percent'])]
+            else:
+                values = [float(target_cpu[self.joint_name_to_index[n]]) for n in names]
+            interface.controller_mode = 1
+            interface.joint_position_command = values
+            interface.joint_velocity_command = [0.] * len(values)
+            interface.joint_torque_command = [0.] * len(values)
+
+        return self._finish_scene_edit(robot_reset=True)
 
     def evaluation_state(self, env_id=0):
         from src.simulation_config.isaac_scene_objects import read_scene_object_states
@@ -1463,6 +2005,10 @@ class AstribotIsaacLabEnv(AstribotBaseEnv):
                 self._video_writer = None
                 self._video_stopped.set()
         self.shutdown_async_camera_rendering()
+        if self.physics_preset == 'newton_stiffgipc' and self.scene_object_keys.get('deformable'):
+            from isaaclab_newton.physics import NewtonManager
+            if NewtonManager._solver is not None:
+                NewtonManager._solver.solver('soft').reset(None)
         self.sim.clear_instance()
         IsaacLabAppManager.release_app()
 

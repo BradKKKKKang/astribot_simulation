@@ -18,6 +18,7 @@ CONFIGS = Path(__file__).resolve().parents[2] / 'config/experiments/evaluation'
 
 @pytest.mark.parametrize('directory,steps', [
     ('build_with_blocks_fixed/pi05_sync-id', 8000),
+    ('flatten_towel_fixed/pi05_sync-id', 12000),
     ('wooden_seal_fixed/pi05_sync-id', 4500),
     ('penholder_fixed/pi05_sync-id', 6000), ('item_classification_fixed/pi05_sync-id', 6500),
     ('press_button_fixed/pi05_sync-id', 6500),
@@ -47,7 +48,7 @@ def test_shipped_batches_pin_ten_ordered_single_layouts(directory, steps):
 def test_wooden_seal_batch_restores_pads_and_recorded_starting_surface():
     batch = resolve_experiment(CONFIGS / 'wooden_seal_fixed/pi05_sync-id/batch.json')
     controller = ManagedEvaluation(batch)
-    starts = ['left'] * 3 + ['middle'] * 2 + ['right'] * 4 + ['left']
+    starts = ['left'] * 2 + ['middle'] * 2 + ['right'] * 4 + ['left', 'middle']
     assert len(batch['members']) == len(controller.reset_options) == len(starts)
     for member, options, side in zip(batch['members'], controller.reset_options, starts):
         objects = member['sections']['scene']['objects']
@@ -58,17 +59,19 @@ def test_wooden_seal_batch_restores_pads_and_recorded_starting_surface():
             assert objects[name]['asset']['physics']['body_type'] == 'kinematic'
 
 
-def two_pen_layouts(tmp_path):
+def pen_layout_batch(tmp_path, count=2, max_steps=1):
     source = CONFIGS / 'penholder_fixed/pi05_sync-id'
     manifest = json.loads((source / 'batch.json').read_text())
-    manifest['members'] = manifest['members'][:2]
+    source_files = manifest['members']
+    manifest['members'] = [f'{i:02}.yaml' for i in range(count)]
     manifest['output']['root'] = str(tmp_path / 'summary')
-    for filename in manifest['members']:
-        member = read_config(source / filename)
+    for i, filename in enumerate(manifest['members']):
+        member = read_config(source / source_files[i % len(source_files)])
+        member['name'] = f'pen_layout_{i:02}'
         for key in ('robot', 'robot_placement', 'task', 'scene'):
             member[key]['ref'] = str((source / member[key]['ref']).resolve())
         member['output']['root'] = str(tmp_path / member['name'])
-        member['runtime']['evaluation']['max_steps'] = 1
+        member['runtime']['evaluation']['max_steps'] = max_steps
         (tmp_path / filename).write_text(yaml.safe_dump(member))
     path = tmp_path / 'batch.json'
     path.write_text(json.dumps(manifest))
@@ -76,7 +79,7 @@ def two_pen_layouts(tmp_path):
 
 
 def test_two_layouts_use_member_evaluator_seed_trace_and_output(tmp_path):
-    resolved = resolve_experiment(two_pen_layouts(tmp_path))
+    resolved = resolve_experiment(pen_layout_batch(tmp_path))
     controller = ManagedEvaluation(resolved)
 
     class FixedEnvironment(Environment):
@@ -114,7 +117,7 @@ def test_two_layouts_use_member_evaluator_seed_trace_and_output(tmp_path):
 
 
 def test_batch_pins_member_changes_and_rejects_a_different_static_scene(tmp_path):
-    path = two_pen_layouts(tmp_path)
+    path = pen_layout_batch(tmp_path)
     before = resolve_experiment(path)
     manifest = json.loads(path.read_text())
     manifest['members'].reverse()

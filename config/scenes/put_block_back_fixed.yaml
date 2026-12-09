@@ -6,7 +6,6 @@ overrides:
       asset:
         id: blue_bone_dish
       roles: [container]
-      scale: [0.15, 0.15, 0.15]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -15,7 +14,6 @@ overrides:
       asset:
         id: blue_bone_dish
       roles: [container]
-      scale: [0.15, 0.15, 0.15]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -24,7 +22,6 @@ overrides:
       asset:
         id: blue_bone_dish
       roles: [container]
-      scale: [0.15, 0.15, 0.15]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -33,7 +30,6 @@ overrides:
       asset:
         id: green_bone_dish
       roles: [container]
-      scale: [0.148, 0.148, 0.148]
       placement:
         frame: table.tabletop
         grounding: geometry_min
@@ -42,7 +38,6 @@ overrides:
       asset:
         id: blue_cylinder
       roles: [handled_object]
-      scale: [0.052, 0.052, 0.052]
       placement:
         frame: table.tabletop
         grounding: geometry_min

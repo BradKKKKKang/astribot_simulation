@@ -1,9 +1,10 @@
 """Generate the metric navy towel GLB and import its connected midsurface into USD."""
 import numpy as np
 
+from src.simulation_config.asset_catalog import ASSETS_ROOT
 from .prepare import ROOT, prepare_table, sha, stage_with_root, surface_topology, write_inputs, write_json
 
-SOURCE = ROOT / "config/assets/meshes/navy_towel.glb"
+SOURCE = ASSETS_ROOT / "navy_towel.glb"
 WIDTH, LENGTH = .50, 1.00
 DENSITY, THICKNESS = .32, .002  # experimental cotton towel, kg/m² and metres
 

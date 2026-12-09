@@ -6,8 +6,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+from .prepare import DEMO_BACKENDS
 
-BACKENDS = ("physx", "vbd")
+BACKENDS = (*DEMO_BACKENDS, "stiffgipc")
 SOURCE = Path("/home/zihengkang/assets/white_cloth.usdc")
 
 
@@ -56,10 +57,10 @@ def demo(args):
         if status["status"] != "completed":
             raise RuntimeError(f"{backend}/{mode} ended at {status}; see {log}")
 
-    for backend in BACKENDS:
+    for backend in DEMO_BACKENDS:
         simulate(backend, "settle")
     plan(out)
-    for backend in BACKENDS:
+    for backend in DEMO_BACKENDS:
         for mode in ("empty", "trial", "shake"):
             simulate(backend, mode)
     return compare(out)
@@ -70,7 +71,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     generate = sub.add_parser("generate-towel", help="generate the flat 50 x 100 cm navy towel GLB")
     generate.add_argument("--output", type=Path, default=Path("outputs/navy_towel_shake/navy_towel.glb"))
-    experiment = sub.add_parser("demo", help="prepare, plan, run both solvers and compare videos")
+    experiment = sub.add_parser("demo", help="prepare, plan, run VBD and AGIPC and compare videos")
     prep = sub.add_parser("prepare", help="prepare cloth geometry and the static scene")
     planner = sub.add_parser("plan", help="create one joint trajectory from the reference cloth pose")
     run = sub.add_parser("run", help="run one native physics test")
@@ -82,7 +83,7 @@ def main():
             command.add_argument("--stiffgipc", action="store_true", help="pair StiffGIPC with Newton VBD")
     for cmd in (experiment, prep):
         cmd.add_argument("--source", type=Path)
-    run.add_argument("backend", choices=(*BACKENDS, "agipc", "stiffgipc"))
+    run.add_argument("backend", choices=BACKENDS)
     run.add_argument("mode", choices=["settle", "empty", "trial", "shake"])
     for cmd in (run, experiment):
         cmd.add_argument("--device", default="cuda:0")

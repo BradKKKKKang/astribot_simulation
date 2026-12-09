@@ -1,8 +1,8 @@
 {
   "name": "green_cube",
   "source": {
-    "path": "/home/zihengkang/assets/green_cube.glb",
-    "sha256": "1e07a8872ca4099a46d750abac437ac74782f6901a28f5f6bacf7f623f7e227e"
+    "path": "green_cube.glb",
+    "sha256": "fea7ab6a95189fd02fc559b9bf2978b1377984a4c4865411137963d6ec87c02c"
   },
   "source_transform": {
     "scale": [

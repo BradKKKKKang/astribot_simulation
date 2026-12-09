@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 
+from .asset_catalog import DEFAULT_PHYSICS_PRESET, PRESETS
 from .robot_profile import RobotProfile, default_robot_profile
 
 SECTIONS = ('robot', 'scene', 'task', 'candidates', 'success', 'jev', 'source', 'runtime', 'output')
@@ -97,6 +98,11 @@ def _section(spec, directory, seen=(), *, scene_assets=False, catalog_assets=Fal
                     if not isinstance(asset['ref'], str) or not asset['ref'] or '$' in asset['ref']:
                         raise ValueError('asset ref must be a literal path')
                     asset['ref'] = str((directory / asset['ref']).resolve())
+                nodal = obj.get('placement', {}).get('initial_nodal_state')
+                if isinstance(nodal, dict) and 'path' in nodal:
+                    if not isinstance(nodal['path'], str) or not nodal['path'] or '$' in nodal['path']:
+                        raise ValueError('initial_nodal_state.path must be a literal path')
+                    nodal['path'] = str((directory / nodal['path']).expanduser().resolve())
         if scene_assets:
             from .scene_assets import expand_scene_assets
             result = expand_scene_assets(result, directory)
@@ -141,7 +147,7 @@ def validate_scene(scene):
         frame = region['frame']
         while frame not in ('world', 'base'):
             owner = frame.partition('.')[0]
-            if objects.get(owner, {}).get('asset', {}).get('physics', {}).get('body_type') == 'dynamic':
+            if objects.get(owner, {}).get('asset', {}).get('physics', {}).get('body_type') in ('dynamic', 'articulation'):
                 raise ValueError('region frame cannot depend on a dynamic object initial frame')
             frame = scene['frames'][frame]['parent']
         for field in ('min', 'max'):
@@ -270,8 +276,7 @@ def _validate_evaluation_runtime(runtime):
     check_fields(runtime, {'simulation', 'evaluation'}, 'evaluation.runtime')
     simulation = runtime.get('simulation', {})
     check_fields(simulation, {'dt', 'decimation', 'frame_skip', 'third_person_camera', 'physics_substeps', 'physics_preset'}, 'runtime.simulation')
-    from .asset_catalog import PRESETS
-    if simulation.get('physics_preset', 'physx_xpbd') not in PRESETS:
+    if simulation.get('physics_preset', DEFAULT_PHYSICS_PRESET) not in PRESETS:
         raise ValueError('unsupported runtime.simulation.physics_preset')
     if 'third_person_camera' in simulation:
         camera = simulation['third_person_camera']
@@ -392,7 +397,7 @@ def _resolve_single_experiment(path, value, require_ready):
                     for key in names if key != 'robot_placement' or key in value}
         if kind == 'evaluation':
             from .scene_assets import expand_scene_assets
-            preset = sections.get('runtime', {}).get('simulation', {}).get('physics_preset', 'physx_xpbd')
+            preset = sections.get('runtime', {}).get('simulation', {}).get('physics_preset', DEFAULT_PHYSICS_PRESET)
             sections['scene'] = expand_scene_assets(sections['scene'], path.parent, preset=preset, published=True)
         sections['name'] = name
         check_credentials(sections)

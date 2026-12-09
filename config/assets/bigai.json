@@ -1,8 +1,9 @@
 {
   "name": "bigai",
   "source": {
-    "path": "/home/zihengkang/assets/bigai.glb",
-    "sha256": "d7fe1c98dd8c2b251abdd977372de04c24ccb0923332c43cad914e4aaa15f3b4"
+    "path": "bigai.glb",
+    "sha256": "0eb6ffc58757d449b92fa410cb675d4d45118590ba6fdae2fa340772d1bafc37",
+    "description": "Closed-end metric Deli No. 6817 red whiteboard marker cap rebuilt in Blender 4.2 (0.040 m length along local X, 0.0174 m OD; open mouth at -X with 90-deg flat stop face, 0.25 mm lead-in chamfer, 13.2 mm collar bore tapering to 8.8 mm ferrule/nib chamber, min wall 2.1 mm; solid 4.5 mm closed end wall + 1.0 mm exterior recessed dish at +X)."
   },
   "source_transform": {
     "scale": [
@@ -20,11 +21,28 @@
   "geometry": {
     "meters_per_unit": 1
   },
+  "material": {
+    "metallic": 0.0,
+    "roughness": 0.58,
+    "clearcoat": 0.0,
+    "base_color_scale": [
+      0.58,
+      0.9,
+      0.9
+    ]
+  },
   "physics": {
     "body_type": "dynamic",
     "collision": "sdf",
+    "sdf_resolution": 224,
+    "sdf_narrow_band": 0.002,
+    "contact_gap": 0.0002,
+    "contact_margin": 0.0,
     "mass": 0.003,
     "friction": 0.65,
-    "restitution": 0
+    "restitution": 0,
+    "condim": 6,
+    "rolling_friction": 0.002,
+    "torsional_friction": 0.005
   }
 }

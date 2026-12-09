@@ -19,9 +19,6 @@ def towel_vbd_contacts(model):
 
 
 def physics_config(backend, mode, *, towel=False, vbd_contact="full"):
-    if backend == "physx":
-        from isaaclab_physx.physics import PhysxCfg
-        return PhysxCfg()
     from isaaclab_newton.physics import (MJWarpSolverCfg, NewtonCfg, NewtonCollisionPipelineCfg,
                                          NewtonSoftContactCfg, VBDSolverCfg)
     from isaaclab_contrib.coupling import CouplerEntryCfg, CouplerProxyCfg, CouplerProxyMappingCfg
@@ -40,10 +37,12 @@ def physics_config(backend, mode, *, towel=False, vbd_contact="full"):
     elif backend == "agipc":
         from src.agipc.config import AGIPCSolverCfg
         cloth_solver = AGIPCSolverCfg()
-    else:
+    elif backend == "vbd":
         cloth_solver = VBDSolverCfg(iterations=16, particle_enable_self_contact=True,
                                     particle_self_contact_radius=.0015, particle_self_contact_margin=.003,
                                     rigid_body_particle_contact_buffer_size=8192 if pads_only else 65536)
+    else:
+        raise ValueError(f"Unknown Newton backend: {backend}")
     solver = cloth_solver
     if mode == "empty":
         solver = MJWarpSolverCfg(integrator="implicitfast")
@@ -75,52 +74,39 @@ def physics_config(backend, mode, *, towel=False, vbd_contact="full"):
         solver.proxies[0].collide_interval = None
     if backend == "stiffgipc":
         solver.class_type = "scripts.white_cloth_shake.stiffgipc:NewtonStiffTowelCouplerManager"
-    return NewtonCfg(solver_cfg=solver, num_substeps=SUBSTEPS if coupled_vbd else 1, use_cuda_graph=coupled_vbd,
+    return NewtonCfg(bvh_constructor_geometry="lbvh", solver_cfg=solver,
+                     num_substeps=SUBSTEPS if coupled_vbd else 1, use_cuda_graph=coupled_vbd,
                      soft_contact_cfg=NewtonSoftContactCfg(soft_contact_ke=6e4 if towel else 8e3, soft_contact_kd=.02,
                                                           soft_contact_mu=2.4 if towel else 1.6))
 
 
-def cloth_config(backend, out, meta, author):
+def cloth_config(out, meta, author):
     import isaaclab.sim as sim
     from isaaclab.assets import DeformableObjectCfg
     name = meta.get("asset_name", "white_cloth")
-    thickness = meta["thickness_m"]
     density = meta["areal_density_kg_m2"]
     initial = DeformableObjectCfg.InitialStateCfg(pos=tuple(meta["cloth_position"]),
                                                   rot=tuple(meta["cloth_rotation_xyzw"]))
     if not author:
-        path = out / f"{name}_{backend}.usda"
+        path = out / f"{name}_vbd.usda"
         if not path.is_file():
-            raise FileNotFoundError(f"Run {backend} settle first to author {path}")
+            raise FileNotFoundError(f"Run vbd settle first to author {path}")
         return DeformableObjectCfg(prim_path=CLOTH, spawn=sim.UsdFileCfg(usd_path=str(path)),
                                    init_state=initial)
-    if backend == "physx":
-        from isaaclab_physx.sim.schemas import PhysxCollisionCfg, PhysxDeformableBodyCfg
-        from isaaclab_physx.sim.spawners.materials import PhysxSurfaceDeformableBodyMaterialCfg
-        props = [sim.OmniPhysicsDeformableBodyCfg(mass=meta["assumed_mass_kg"]),
-                 PhysxDeformableBodyCfg(solver_position_iteration_count=32, self_collision=True)]
-        material = PhysxSurfaceDeformableBodyMaterialCfg(density=density / thickness,
-                  surface_thickness=thickness, youngs_modulus=1e6, poissons_ratio=.3,
-                  surface_bend_stiffness=1e4, elasticity_damping=.01, bend_damping=.01,
-                  static_friction=2.0, dynamic_friction=1.6)
-        offsets = {"/sim_mesh": [PhysxCollisionCfg(rest_offset=.001, contact_offset=.003)]}
-    else:
-        from isaaclab_newton.sim.spawners.materials import NewtonSurfaceDeformableBodyMaterialCfg
-        props = []
-        offsets = None
-        material = NewtonSurfaceDeformableBodyMaterialCfg(density=density, particle_radius=.003 if name == "navy_towel" else .002,
-                     tri_ke=500., tri_ka=500., tri_kd=.001,
-                     edge_ke=.35 if name == "navy_towel" else .02, edge_kd=.0001)
+    from isaaclab_newton.sim.spawners.materials import NewtonSurfaceDeformableBodyMaterialCfg
+    material = NewtonSurfaceDeformableBodyMaterialCfg(
+        density=density, particle_radius=.003 if name == "navy_towel" else .002,
+        tri_ke=500., tri_ka=500., tri_kd=.001, edge_ke=.35 if name == "navy_towel" else .02, edge_kd=.0001)
     return DeformableObjectCfg(prim_path=CLOTH, spawn=sim.UsdFileCfg(
-        usd_path=str(out / meta.get("physics_geometry", f"{name}.usdc")), surface_deformable_props=props,
-        physics_material=material, collision_props=offsets),
+        usd_path=str(out / meta.get("physics_geometry", f"{name}.usdc")), surface_deformable_props=[],
+        physics_material=material),
         init_state=initial)
 
 
-def export_asset(stage, backend, out, name, geometry):
+def export_asset(stage, out, name, geometry):
     from pxr import Sdf, Usd, UsdGeom
     from .prepare import stage_with_root
-    path = out / f"{name}_{backend}.usda"
+    path = out / f"{name}_vbd.usda"
     # Copy only the cloth subtree (and re-anchor its geometry reference).
     asset = stage_with_root(path, "Cloth")
     Sdf.CopySpec(stage.GetRootLayer(), Sdf.Path(CLOTH), asset.GetRootLayer(), Sdf.Path("/Cloth"))
@@ -164,8 +150,8 @@ def simulate(args):
     try:
         physics = physics_config(args.backend, args.mode, towel=meta.get("asset_name") == "navy_towel",
                                  vbd_contact=vbd_contact)
-        # Kit also renders the same camera for both solvers.
-        launcher = {"headless": True, "visualizer": ["none"], "require_kit": True,
+        # Kit renders the camera when video is requested.
+        launcher = {"headless": True, "visualizer": [], "require_kit": True,
                     "device": args.device, "enable_cameras": args.video}
         # The native StiffGIPC wheel writes timeCost.txt in the process working directory.
         native_workdir = chdir(path) if args.backend == "stiffgipc" else nullcontext()
@@ -203,23 +189,20 @@ def run(args, out, path, meta, status, physics):
         setattr(scene_cfg, name.lower(), AssetBaseCfg(prim_path="{ENV_REGEX_NS}/" + name,
                 spawn=sim_utils.UsdFileCfg(usd_path=str(file))))
     scene_cfg.ground = AssetBaseCfg(prim_path="/World/Ground", spawn=sim_utils.GroundPlaneCfg(color=(0., 0., 0.)))
-    # Both Newton cloth solvers consume the same authored topology and material layer.
-    layer_backend = "vbd" if args.backend in ("agipc", "stiffgipc") else args.backend
+    # All three solvers consume the same authored topology and material layer.
     name = meta.get("asset_name", "white_cloth")
-    layer_path = out / f"{name}_{layer_backend}.usda"
+    layer_path = out / f"{name}_vbd.usda"
     author = args.mode == "settle" and not (args.backend == "agipc" and layer_path.is_file())
     if args.mode != "empty":
-        cfg = cloth_config(layer_backend, out, meta, author=author)
+        cfg = cloth_config(out, meta, author=author)
         cfg.prim_path = "{ENV_REGEX_NS}/Cloth"
-        if args.backend == "physx":
-            cfg.cloning_contexts = ("isaaclab.cloner:UsdReplicateContext",)
         scene_cfg.cloth = cfg
     if args.mode != "settle":
         from .trajectory import robot_config
         with np.load(out / "trajectory.npz", allow_pickle=False) as samples:
             trajectory = dict(samples)
         status["trajectory_sha256"] = sha(out / "trajectory.npz")
-        scene_cfg.robot = robot_config(trajectory, out / "robot_newton.usda" if args.backend in ("agipc", "stiffgipc", "vbd") else None)
+        scene_cfg.robot = robot_config(trajectory, out / "robot_newton.usda")
     if args.video:
         from isaaclab.sensors import CameraCfg
         from scipy.spatial.transform import Rotation
@@ -242,14 +225,10 @@ def run(args, out, path, meta, status, physics):
     if robot:
         from src.simulation_config.robot_placement import transform_world_fixed_anchors
         transform_world_fixed_anchors(stage, ROBOT + "/astribot_whole_body", trajectory["world_transform"].tolist())
-        if args.backend == "physx" and meta.get("asset_name") == "navy_towel":
-            from src.sim_assets_tools.newton_robot import bind_pad_material
-            fingers = [stage.GetPrimAtPath(f"{ROBOT}/astribot_whole_body/{body}/collisions") for body in FINGERS]
-            bind_pad_material(stage, "/World/FingertipRubber", fingers)
     camera = scene["camera"] if args.video else None
     cloth = scene["cloth"] if args.mode != "empty" else None
     if cloth is not None:
-        status["asset"] = (export_asset(stage, layer_backend, out, name, meta.get("physics_geometry", f"{name}.usdc"))
+        status["asset"] = (export_asset(stage, out, name, meta.get("physics_geometry", f"{name}.usdc"))
                            if author else inspect_asset(stage, CLOTH))
         status["physics_asset_sha256"] = sha(layer_path)
     sim.reset()
@@ -268,7 +247,7 @@ def run(args, out, path, meta, status, physics):
         status["warmup_node_displacement_m"] = float(initial_error.max())
         if np.median(initial_error) > .003 or initial_error.max() > .025:
             raise ValueError(f"Warmup moved or reordered the mesh: max {initial_error.max():.5f} m")
-        # PhysX advances a warmup step in reset. Start both tests at the identical pose/velocity.
+        # Restore the shared reference pose and zero velocity after warmup.
         state = torch.zeros((1, len(expected), 6), dtype=torch.float32, device=sim.device)
         if robot:
             initial_points = trajectory["initial_points" if "initial_points" in trajectory else "settled_points"]
@@ -402,7 +381,8 @@ def run(args, out, path, meta, status, physics):
                                        newton_peak=max(native.iterations),
                                        max_jaw_com_tracking_error_m=native.max_jaw_error,
                                        min_table_edge_distance_m=native.table_margin,
-                                       native_steps=native.engine.native.get_total_frames_done() - native.initial_native_frames)
+                                       native_steps=native.engine.native.get_total_frames_done() - native.initial_native_frames,
+                                       robot_cuda_graph_captured=getattr(NewtonManager._solver, "robot_cuda_graph_captured", False))
         status.update(status="completed", metrics=recorder.summarize(recorder.rows))
         write_json(path / "status.json", status)
     finally:

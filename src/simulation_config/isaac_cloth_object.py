@@ -25,8 +25,7 @@ def grasp_patch(body, radius):
 
 
 def hold_patch(body, patch):
-    # PhysX surface bodies expose no kinematic targets. Write just the held
-    # nodes into the current state at the reset substep boundary on both engines.
+    # Hold the selected Newton nodes at their grasp positions for this reset substep.
     pins, positions = patch
     state = body.data.nodal_state_w.torch.clone()
     state[:, pins, :3] = positions

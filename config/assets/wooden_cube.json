@@ -1,14 +1,14 @@
 {
   "name": "wooden_cube",
   "source": {
-    "path": "/home/zihengkang/assets/wooden_cube.glb",
-    "sha256": "5c6e62aca158c66c8855e31b0952e30354fe59279ec08a3d3cccc2679ed0e47b"
+    "path": "wooden_cube.glb",
+    "sha256": "93213b87f34a7ddadb1e7dfc2656be961fd59ae89271f704e7587f6e8775bd86"
   },
   "source_transform": {
     "scale": [
-      0.029,
-      0.029,
-      0.029
+      1,
+      1,
+      1
     ],
     "quaternion_wxyz": [
       0.7071067811865476,

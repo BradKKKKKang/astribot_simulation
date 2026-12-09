@@ -1,9 +1,9 @@
 {
   "name": "yellow_penholder",
   "source": {
-    "path": "/home/zihengkang/assets/yellow_penholder.glb",
-    "sha256": "f0d4e6e00a44f175261e8df70623ba4d3caa14c46fb1fb80dcc2ac67c56257df",
-    "description": "User-supplied GLB; source remains unchanged. Dimensions are explicit example choices, not measured physical calibration."
+    "path": "yellow_penholder.glb",
+    "sha256": "f1db2d169e847fd2592e8f04bd6e6e4866f0d0a3c086c51a3eff2a0f543c6b18",
+    "description": "Calibrated metric GLB (uniform 0.12 scale baked onto GLB root node; height 0.12 m)."
   },
   "source_transform": {
     "quaternion_wxyz": [
@@ -13,18 +13,38 @@
       0
     ],
     "scale": [
-      0.12,
-      0.12,
-      0.12
+      1,
+      1,
+      1
     ]
   },
   "material": {
     "metallic": 0.0,
-    "roughness": 0.55
+    "roughness": 0.55,
+    "clearcoat": 0.0,
+    "vertex_color_matrix": [
+      [
+        0.94,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.72,
+        0.03
+      ],
+      [
+        0.03,
+        0.04,
+        0.9
+      ]
+    ]
   },
   "physics": {
     "body_type": "dynamic",
     "collision": "sdf",
+    "sdf_resolution": 128,
+    "sdf_narrow_band": 0.008,
     "friction": 0.6,
     "restitution": 0,
     "mass": 0.22

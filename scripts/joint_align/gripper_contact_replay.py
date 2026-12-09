@@ -67,7 +67,6 @@ def restore(env, point):
                 target /= grip["model_joints"][name] * grip["radians_per_percent"]
         env.joint_target_filter.previous[name] = target
     env.scene.write_data_to_sim()
-    env.sim.physics_sim_view.update_articulations_kinematic()
     env.sim.forward()
     env.scene.update(dt=env.dt)
 

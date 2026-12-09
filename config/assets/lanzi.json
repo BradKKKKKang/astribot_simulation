@@ -1,7 +1,7 @@
 {
   "name": "lanzi",
   "source": {
-    "path": "/home/zihengkang/assets/lanzi.glb",
+    "path": "lanzi.glb",
     "sha256": "b25076ed254c640181bd23b0718657ef97f2318484aea147f831c4a87687f761",
     "description": "Final metric pass-6 GLB; preserve embedded node scales, colors and textures."
   },
@@ -21,6 +21,8 @@
   "physics": {
     "body_type": "dynamic",
     "collision": "sdf",
+    "sdf_resolution": 128,
+    "sdf_narrow_band": 0.01,
     "friction": 0.6,
     "restitution": 0,
     "mass": 0.25

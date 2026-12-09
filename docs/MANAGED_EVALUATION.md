@@ -10,8 +10,10 @@ ROS2/Isaac Lab control and starts paused, with no free-running physics.
 Use `astribot_msgs/srv/RawRequest` at `/simulation/evaluation/control`. Both string
 fields contain JSON; no message submodule changes are needed. Requests use
 `schema_version: 1`, `op`, `request_id`, and optionally `payload`.
-`describe` and `heartbeat` require only these first three fields. All other
-operations require `run_id`, `episode_id`, `step_id`, `config_fingerprint`.
+`describe`, `heartbeat`, and the single-environment `get_catalog` require only
+the first three fields. Batch operations require `run_id`, `episode_id`,
+`step_id`, and `config_fingerprint`. Studio scene requests use the identity
+rules below.
 
 Responses contain `schema_version`, `request_id`, `status` (`accepted`,
 `completed`, or `error`) and either `result` or
@@ -80,6 +82,44 @@ velocities. The first observation has `step_id=0` and `sim_time_s=0`.
   synchronizes legacy targets to measured joints with zero velocity, so Replay
   holds the completed boundary while its SDK initializes. Ownership changes
   discard queued legacy reset/object commands.
+
+## Interactive scene operations
+
+`describe.result.interactive_scene_ops` lists the operations supported by a
+single environment. Waves advertise an empty list. `get_catalog` returns the
+published asset summary immediately and validates a fingerprint when supplied.
+The other five operations run on the simulation thread in idle, stopped, ready,
+or terminal phase. Supply the configuration fingerprint. Optional run, episode,
+and step IDs must match the current boundary.
+
+- `get_scene` returns the scene specification, measured scene state, joints,
+  and the three mapped images. With `capture_images: false` it skips capture.
+- `set_object_poses` accepts a `poses` mapping of movable object names to
+  world poses in XYZ + WXYZ order or support placements. A support placement
+  includes a named `frame`, local `xy`, and `grounding: "geometry_min"`.
+  Orientation can use `quaternion_wxyz` or `yaw` in radians. Optional
+  `clearance` is in meters. `settle_steps` accepts 0 through 100 physics ticks.
+- `randomize_scene` returns the seed, sampled world poses, and resulting state.
+  Omit `objects` and `surface` to use the task reset when configured. Ad-hoc
+  sampling accepts `min_separation` in meters and `yaw_range_degrees`.
+- `reset_robot` restores the initial robot pose and preserves movable object
+  poses, articulation joints, cloth nodes, and cable segments. `reset_scene`
+  also restores the configured object layout and accepts world-pose overrides
+  in `layout`. Both accept `interactive_eval: true` with the active `run_id`
+  in ready or terminal phase to restart the same episode at step zero with
+  measured feedback, a fresh evaluator, and all three images.
+
+Scene edits refresh the snapshot at the current step. A new snapshot request
+ID reads that edited boundary. Reusing an earlier request ID retrieves its
+original receipt. Use `capture_images: false` on edits to skip optional images.
+
+Single-environment snapshots include `scene_state`. The ROS2
+`/simulation/scene_state` topic carries the same measured robot links, object
+poses, and articulated object links as JSON in `std_msgs/String`. Its physics
+clock includes initialization and settling ticks. Publication is subscriber
+gated, throttled to 30 Hz, and refreshed immediately after teleports and resets.
+Subscribed SDK cameras can also receive display previews at up to 10 Hz between
+requested image captures.
 
 ## Snapshots and outcomes
 

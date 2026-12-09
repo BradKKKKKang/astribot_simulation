@@ -1,8 +1,9 @@
 {
   "name": "whiteboard_pen_nocap",
   "source": {
-    "path": "/home/zihengkang/assets/whiteboard_pen_nocap.glb",
-    "sha256": "dcd8576ac0b3b60bf1df71a8eec7074b9a429ab1092e792a5907626346d9d562"
+    "path": "whiteboard_pen_nocap.glb",
+    "sha256": "d2667e863a433a16dae24029f15086fbb1cb0d591abba2b3075550f4b1abbbd2",
+    "description": "Single-manifold watertight metric Deli No. 6817 uncapped whiteboard marker rebuilt in Blender 4.2 (0.127 m length along local X, 0.015113 m barrel OD with flat 90-deg shoulder stop, 0.0122 m stepped collar aligned to bigai 13.2 mm bore with 0.50 mm radial clearance; -X red felt nib, +X red rear plug)."
   },
   "source_transform": {
     "scale": [
@@ -22,9 +23,20 @@
   },
   "physics": {
     "body_type": "dynamic",
-    "collision": "convex_hull",
+    "collision": "sdf",
+    "sdf_resolution": 384,
+    "sdf_narrow_band": 0.002,
+    "contact_gap": 0.0002,
+    "contact_margin": 0.0,
     "mass": 0.014,
     "friction": 0.65,
-    "restitution": 0
+    "restitution": 0,
+    "condim": 6,
+    "rolling_friction": 0.002,
+    "torsional_friction": 0.005,
+    "contact_solref": [
+      0.005,
+      1.0
+    ]
   }
 }

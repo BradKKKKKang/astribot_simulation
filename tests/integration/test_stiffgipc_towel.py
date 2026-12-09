@@ -1,6 +1,7 @@
 """Exercise the mixed ABD/FEM state handoff used by the single-towel demo."""
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -21,6 +22,8 @@ def test_native_towel_state_and_jaw_rotation(tmp_path, monkeypatch, dt, native_d
     from scripts.white_cloth_shake.stiffgipc_material import dry_profile
 
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("STIFF_MAS_FUSE", raising=False)
+    monkeypatch.delenv("STIFF_PCG_CHECK_K", raising=False)
     builder = newton.ModelBuilder()
     table = builder.add_body(label="TabletopContact")
     builder.add_shape_box(table, hx=0.3, hy=0.4, hz=0.05, label="/Table/TabletopContact")
@@ -45,7 +48,13 @@ def test_native_towel_state_and_jaw_rotation(tmp_path, monkeypatch, dt, native_d
     ]["dry"]
     profile = {**dry_profile()[1], "dt": native_dt}
     if strict:
-        profile.update(newton_tol=1e-5, pcg_tol=1e-8)
+        profile.update(
+            newton_tol=1e-5,
+            pcg_tol=1e-8,
+            newton_velocity_tol=0.0,
+            energy_rel_tol=0.0,
+            semi_implicit_enabled=False,
+        )
     solver = StiffTowel(model, material, profile)
     # Moving the cloth before the first native step must preserve index order and inertia.
     start = a.particle_q.numpy() + np.float32([0.01, 0.0, 0.03])
@@ -60,8 +69,18 @@ def test_native_towel_state_and_jaw_rotation(tmp_path, monkeypatch, dt, native_d
         a, b = b, a
     solver.step(a, b, None, None, dt)
     assert solver.engine.native.get_total_frames_done() - solver.initial_native_frames == 1
+    assert os.environ["STIFF_MAS_FUSE"] == "1"
+    assert os.environ["STIFF_PCG_CHECK_K"] == "16"
     assert solver.parameters["dt"] == native_dt and solver.parameters["absolute_dhat"] == 0.001
-    assert solver.parameters["strain_rate"] == 10 and not solver.parameters["semi_implicit_enabled"]
+    assert solver.parameters["strain_rate"] == 10
+    assert solver.parameters["semi_implicit_enabled"] is (not strict)
+    if not strict:
+        assert solver.parameters["newton_velocity_tol"] == pytest.approx(0.03)
+        assert solver.parameters["energy_rel_tol"] == pytest.approx(1e-6)
+        assert solver.parameters["semi_implicit_min_iter"] == 6
+        assert solver.parameters["semi_implicit_beta_tol"] == pytest.approx(0.002)
+        assert solver.parameters["friction_anchor"] is False
+        assert solver.parameters["absolute_epsv"] == pytest.approx(0.0005)
     points = b.particle_q.numpy()
     expected = start + vel * native_dt + [0, 0, -9.81 * native_dt**2]
     # At the asset tolerance the 10 ms solve can retain a few micrometres of
@@ -93,11 +112,16 @@ def test_coupled_towel_external_contacts():
     pytest.importorskip("stiff_physics.engine")
     from isaaclab_newton.physics import MJWarpSolverCfg
     from scripts.white_cloth_shake.simulate import physics_config
-    from scripts.white_cloth_shake.stiffgipc import NewtonStiffTowelCouplerManager
+    from scripts.white_cloth_shake.stiffgipc import (
+        NewtonStiffTowelCouplerManager,
+        _StiffTowelCoupledProxy,
+    )
 
     cfg = physics_config("stiffgipc", "shake", towel=True)
     robot, cloth = cfg.solver_cfg.entries
     requires_contacts = NewtonStiffTowelCouplerManager._requires_external_contacts
+    assert cfg.solver_cfg.class_type == "scripts.white_cloth_shake.stiffgipc:NewtonStiffTowelCouplerManager"
+    assert hasattr(_StiffTowelCoupledProxy, "robot_cuda_graph_captured")
     assert robot.substeps == 4 and cloth.substeps == 1 and cfg.num_substeps == 1
     assert not requires_contacts(cloth.solver_cfg)
     assert not requires_contacts(robot.solver_cfg)
